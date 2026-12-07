@@ -62,13 +62,12 @@ public final class RuleSetCompiler {
         Map<String, CompiledRule> compiled = new HashMap<>();
         LinkedHashMap<String, Set<String>> dependencies = new LinkedHashMap<>();
         for (RuleDefinition def : byName.values()) {
-            Cel cel = env.cel(def.scope());
             Set<String> deps = new HashSet<>();
             Optional<Program> when = Optional.empty();
             if (def.when() != null && !def.when().isBlank()) {
-                when = compileOne(cel, def, "when", def.when(), SimpleType.BOOL, byName, deps, problems);
+                when = compileOne(env, def, "when", def.when(), SimpleType.BOOL, byName, deps, problems);
             }
-            Optional<Program> expr = compileOne(cel, def, "expr", def.expr(), env.resultType(def.scope()),
+            Optional<Program> expr = compileOne(env, def, "expr", def.expr(), env.resultType(def.scope()),
                     byName, deps, problems);
             if (expr.isEmpty() || (def.when() != null && !def.when().isBlank() && when.isEmpty())) {
                 continue;
@@ -93,12 +92,14 @@ public final class RuleSetCompiler {
         return new CompiledRuleSet(order.stream().map(compiled::get).toList());
     }
 
-    private static Optional<Program> compileOne(Cel cel, RuleDefinition def, String field, String source,
+    private static Optional<Program> compileOne(RuleEnvironment env, RuleDefinition def, String field, String source,
                                                 CelType expectedType, Map<String, RuleDefinition> rules,
                                                 Set<String> deps, List<String> problems) {
+        Cel cel = env.cel(def.scope());
         CelValidationResult result = cel.compile(source);
         if (result.hasError()) {
-            problems.add(def.name() + "." + field + ": " + explain(result.getErrorString(), def, rules));
+            String error = env.explainError(def.scope(), result.getErrorString());
+            problems.add(def.name() + "." + field + ": " + explain(error, def, rules));
             return Optional.empty();
         }
         try {

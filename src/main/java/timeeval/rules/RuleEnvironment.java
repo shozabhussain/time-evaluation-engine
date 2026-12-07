@@ -32,4 +32,12 @@ public interface RuleEnvironment {
 
     /** Representative late-bound functions for the dry run, or an empty resolver if the scope has none. */
     CelFunctionResolver sampleFunctions(String scope);
+
+    /**
+     * Lets the domain make a CEL compile error easier to act on, e.g. by adding a hint. Returns it unchanged by
+     * default.
+     */
+    default String explainError(String scope, String celError) {
+        return celError;
+    }
 }

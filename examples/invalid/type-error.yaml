@@ -1,0 +1,4 @@
+# Invalid: a WEEK rule uses a DAY wage without sum(), i.e. a list of durations minus a duration.
+wages:
+  - { name: ATTENDANCE, period: DAY, expr: 'attendance' }
+  - { name: WEEKLY_OT, period: WEEK, expr: 'ATTENDANCE - duration("40h")' }

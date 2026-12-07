@@ -1,0 +1,17 @@
+{
+  "wages": [
+    { "name": "ATTENDANCE", "period": "DAY", "expr": "attendance" },
+    { "name": "DAILY_OT", "period": "DAY",
+      "when": "weekday in ['MON', 'TUE', 'WED', 'THU', 'FRI']",
+      "expr": "max(duration('0s'), ATTENDANCE - duration('8h'))" },
+    { "name": "OUTSIDE_WINDOW", "period": "DAY", "expr": "attendance_outside_window" },
+    { "name": "HOLIDAY_WORK", "period": "DAY", "when": "holiday", "expr": "ATTENDANCE" },
+    { "name": "SUNDAY_WORK", "period": "DAY", "when": "weekday == 'SUN' && !holiday", "expr": "ATTENDANCE" },
+    { "name": "WEEKLY_OT_RAW", "period": "WEEK",
+      "expr": "max(duration('0s'), sum(ATTENDANCE) - duration('40h'))", "output": false },
+    { "name": "WEEKLY_OT", "period": "WEEK", "expr": "max(duration('0s'), WEEKLY_OT_RAW - sum(DAILY_OT))" },
+    { "name": "DAILY_OT_TOTAL", "period": "WEEK", "expr": "sum(DAILY_OT)" },
+    { "name": "MONTHLY_ATTENDANCE", "period": "MONTH", "expr": "sum(ATTENDANCE)" },
+    { "name": "MONTHLY_DAILY_OT", "period": "MONTH", "expr": "sum(DAILY_OT)" }
+  ]
+}

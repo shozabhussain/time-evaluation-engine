@@ -1,0 +1,40 @@
+# New wages added purely by configuration, with no code change.
+# The rules are deliberately listed out of dependency order: the engine sorts them.
+
+wages:
+  - name: HOLIDAY_NIGHT            # uses NIGHT_WORK, which is defined further down
+    period: DAY
+    when: 'holiday'
+    expr: 'NIGHT_WORK'
+
+  - name: NIGHT_PREMIUM            # 25% of night work, rounded to whole minutes
+    period: DAY
+    expr: 'NIGHT_WORK * 0.25'
+
+  - name: MONTHLY_NIGHT_WORK
+    period: MONTH
+    expr: 'sum(NIGHT_WORK)'
+
+  - name: NIGHT_WORK               # 22:00-06:00 of the same day (the range wraps midnight)
+    period: DAY
+    expr: 'attendance_between("22:00", "06:00")'
+
+  - name: SATURDAY_WORK
+    period: DAY
+    when: 'weekday == "SAT" && !holiday'
+    expr: 'attendance'
+
+  - name: UNDERTIME
+    period: DAY
+    when: 'expected > duration("0s")'
+    expr: 'max(duration("0s"), expected - attendance)'
+
+  - name: LONG_DAYS_IN_WEEK        # how many hours were worked on days over 10h, per week
+    period: WEEK
+    expr: 'sum(LONG_DAY)'
+
+  - name: LONG_DAY
+    period: DAY
+    when: 'attendance > duration("10h")'
+    expr: 'attendance'
+    output: false

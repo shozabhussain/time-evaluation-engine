@@ -1,0 +1,4 @@
+# Invalid: A depends on B and B depends on A.
+wages:
+  - { name: A, period: DAY, expr: 'B + duration("1h")' }
+  - { name: B, period: DAY, expr: 'A' }

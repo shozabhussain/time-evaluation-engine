@@ -1,0 +1,29 @@
+# Scenario 2 variant: overtime measured against each day's expected working duration
+# (from the input) instead of a fixed threshold, plus undertime and monthly totals.
+
+wages:
+  - name: ATTENDANCE
+    period: DAY
+    expr: 'attendance'
+    output: false
+
+  - name: OVERTIME
+    period: DAY
+    expr: 'max(duration("0s"), ATTENDANCE - expected)'
+
+  - name: UNDERTIME
+    period: DAY
+    expr: 'max(duration("0s"), expected - ATTENDANCE)'
+
+  - name: MONTHLY_OVERTIME
+    period: MONTH
+    expr: 'sum(OVERTIME)'
+
+  - name: MONTHLY_UNDERTIME
+    period: MONTH
+    expr: 'sum(UNDERTIME)'
+
+  # Net balance can be negative; no max() here on purpose.
+  - name: MONTHLY_BALANCE
+    period: MONTH
+    expr: 'sum(OVERTIME) - sum(UNDERTIME)'

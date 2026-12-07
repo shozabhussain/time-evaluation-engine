@@ -1,0 +1,57 @@
+# Wage rules covering all five scenarios of the assignment.
+# Each wage has a period (DAY, WEEK or MONTH), an optional CEL condition `when`
+# (if false, the wage is 0) and a CEL expression `expr` producing a duration.
+# Rule order does not matter: the engine orders rules by what they refer to.
+
+wages:
+  # Scenario 1: attendance, summing intervals and excluding the gaps between them.
+  - name: ATTENDANCE
+    period: DAY
+    expr: 'attendance'
+
+  # Scenario 2 / 5: daily overtime above 8 hours, Monday to Friday only, never negative.
+  - name: DAILY_OT
+    period: DAY
+    when: 'weekday in ["MON", "TUE", "WED", "THU", "FRI"]'
+    expr: 'max(duration("0s"), ATTENDANCE - duration("8h"))'
+
+  # Scenario 3: attendance outside the expected working window
+  # (all attendance, on days without a window).
+  - name: OUTSIDE_WINDOW
+    period: DAY
+    expr: 'attendance_outside_window'
+
+  # Scenario 4: holiday work, and Sunday work only when the Sunday is not also a holiday.
+  - name: HOLIDAY_WORK
+    period: DAY
+    when: 'holiday'
+    expr: 'ATTENDANCE'
+
+  - name: SUNDAY_WORK
+    period: DAY
+    when: 'weekday == "SUN" && !holiday'
+    expr: 'ATTENDANCE'
+
+  # Scenario 5: weekly overtime above 40 hours over all seven days, reduced by the
+  # daily overtime already paid that week. Daily overtime itself is unchanged.
+  - name: WEEKLY_OT_RAW
+    period: WEEK
+    expr: 'max(duration("0s"), sum(ATTENDANCE) - duration("40h"))'
+    output: false            # intermediate value, not reported
+
+  - name: WEEKLY_OT
+    period: WEEK
+    expr: 'max(duration("0s"), WEEKLY_OT_RAW - sum(DAILY_OT))'
+
+  - name: DAILY_OT_TOTAL
+    period: WEEK
+    expr: 'sum(DAILY_OT)'
+
+  # Monthly aggregation (calendar months, built from DAY wages).
+  - name: MONTHLY_ATTENDANCE
+    period: MONTH
+    expr: 'sum(ATTENDANCE)'
+
+  - name: MONTHLY_DAILY_OT
+    period: MONTH
+    expr: 'sum(DAILY_OT)'

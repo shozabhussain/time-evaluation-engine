@@ -1,0 +1,4 @@
+# Invalid: misspelt reference (ATTENDENCE).
+wages:
+  - { name: ATTENDANCE, period: DAY, expr: 'attendance' }
+  - { name: DAILY_OT, period: DAY, expr: 'max(duration("0s"), ATTENDENCE - duration("8h"))' }

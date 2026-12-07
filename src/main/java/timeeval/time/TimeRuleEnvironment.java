@@ -176,6 +176,17 @@ public final class TimeRuleEnvironment implements RuleEnvironment {
     }
 
     @Override
+    public String explainError(String scope, String celError) {
+        String error = celError.replace("google.protobuf.Duration", "duration")
+                .replace("google.protobuf.Timestamp", "timestamp");
+        if (!scope.equals(Period.DAY.name()) && error.contains("list(duration)")) {
+            error += "\n    hint: in " + scope + " rules a DAY wage is the list of its daily values;"
+                    + " aggregate it, e.g. sum(ATTENDANCE)";
+        }
+        return error;
+    }
+
+    @Override
     public Set<String> scopes() {
         return Stream.of(Period.values()).map(Enum::name).collect(Collectors.toCollection(LinkedHashSet::new));
     }

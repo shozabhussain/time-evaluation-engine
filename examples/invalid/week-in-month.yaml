@@ -1,0 +1,6 @@
+# Invalid: MONTH rules cannot use WEEK wages, because weeks cross month boundaries.
+# Aggregate the DAY wage instead: sum(ATTENDANCE).
+wages:
+  - { name: ATTENDANCE, period: DAY, expr: 'attendance' }
+  - { name: WEEKLY_TOTAL, period: WEEK, expr: 'sum(ATTENDANCE)' }
+  - { name: MONTHLY_TOTAL, period: MONTH, expr: 'WEEKLY_TOTAL' }

@@ -1,0 +1,3 @@
+# Invalid: "8x" is not a duration. CEL only notices when evaluating, so the engine dry-runs every rule at load time.
+wages:
+  - { name: DAILY_OT, period: DAY, expr: 'max(duration("0s"), attendance - duration("8x"))' }

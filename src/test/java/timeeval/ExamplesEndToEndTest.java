@@ -59,6 +59,13 @@ class ExamplesEndToEndTest {
     }
 
     @Test
+    void weeklyTemplateGivesTheSameResultsAsListingEveryDay() throws Exception {
+        var listed = run("rules-all.yaml", "input-scenario5.yaml");
+        var fromTemplate = run("rules-all.yaml", "input-scenario5-template.yaml");
+        assertEquals(listed, fromTemplate);
+    }
+
+    @Test
     void sundayAndHolidayWork() throws Exception {
         var results = run("rules-all.yaml", "input-sunday-holiday.yaml");
         assertEquals("3h", value(results, "SUNDAY_WORK", "2026-12-20"));

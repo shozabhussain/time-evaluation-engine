@@ -1,0 +1,41 @@
+# Scenario 5 again (examples A and B), with the daily information given once as a weekly
+# template instead of per date. Gives exactly the same results as input-scenario5.yaml.
+#
+# Every date from `from` to `to` becomes a day, including days without attendance.
+# `to` is needed here: the last attendance is on Saturday 2026-12-19, and without it the
+# second week would be missing its Sunday and be reported as partial.
+
+schedule:
+  MON: { expected: 8h, window: "08:00-17:00" }
+  TUE: { expected: 8h, window: "08:00-17:00" }
+  WED: { expected: 8h, window: "08:00-17:00" }
+  THU: { expected: 8h, window: "08:00-17:00" }
+  FRI: { expected: 8h, window: "08:00-17:00" }
+  # SAT and SUN are left out: no work expected, no window.
+
+from: 2026-12-07
+to: 2026-12-20
+
+attendance:
+  # Week A: 10, 10, 8, 8, 6, 0, 0
+  - { date: 2026-12-07, start: "07:00", end: "12:00" }
+  - { date: 2026-12-07, start: "12:30", end: "17:30" }
+  - { date: 2026-12-08, start: "07:30", end: "12:00" }
+  - { date: 2026-12-08, start: "12:30", end: "18:00" }
+  - { date: 2026-12-09, start: "08:00", end: "12:00" }
+  - { date: 2026-12-09, start: "12:30", end: "16:30" }
+  - { date: 2026-12-10, start: "08:00", end: "12:00" }
+  - { date: 2026-12-10, start: "12:30", end: "16:30" }
+  - { date: 2026-12-11, start: "08:00", end: "14:00" }
+  # Week B: 9, 9, 8, 8, 8, 4, 0
+  - { date: 2026-12-14, start: "07:00", end: "12:00" }
+  - { date: 2026-12-14, start: "12:30", end: "16:30" }
+  - { date: 2026-12-15, start: "08:00", end: "12:00" }
+  - { date: 2026-12-15, start: "12:30", end: "17:30" }
+  - { date: 2026-12-16, start: "08:00", end: "12:00" }
+  - { date: 2026-12-16, start: "12:30", end: "16:30" }
+  - { date: 2026-12-17, start: "08:00", end: "12:00" }
+  - { date: 2026-12-17, start: "12:30", end: "16:30" }
+  - { date: 2026-12-18, start: "08:00", end: "12:00" }
+  - { date: 2026-12-18, start: "12:30", end: "16:30" }
+  - { date: 2026-12-19, start: "09:00", end: "13:00" }

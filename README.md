@@ -27,7 +27,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (105 tests)
+./mvnw test                       # run the test suite (112 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -76,6 +76,38 @@ attendance:
   - intervals with start ≥ end
   - overlapping intervals
   - attendance on a date that has no daily information
+
+### Weekly template
+
+Instead of listing every date, the daily information can be given **once per weekday**, plus a list of holidays and any exceptions:
+
+```yaml
+schedule:                     # a weekday left out (here SAT, SUN) expects no work and has no window
+  MON: { expected: 8h, window: "08:00-17:00" }
+  TUE: { expected: 8h, window: "08:00-17:00" }
+  WED: { expected: 8h, window: "08:00-17:00" }
+  THU: { expected: 8h, window: "08:00-17:00" }
+  FRI: { expected: 6h, window: "08:00-14:00" }
+holidays: [2026-12-25, 2026-12-26]
+from: 2026-12-01              # optional, see below
+to: 2026-12-31
+days:                         # optional exceptions for single dates
+  - { date: 2026-12-24, expected: 4h }           # half day; the template's window is kept
+  - { date: 2026-12-31, window: none }           # no window that day
+attendance:
+  - { date: 2026-12-07, start: "07:00", end: "12:00" }
+```
+
+- **Which dates exist:** every date from `from` to `to`, **including days without attendance**. This keeps weeks complete, and rules such as undertime see the days not worked. Without `from`/`to`, the range runs from the first to the last date in `days` and `attendance`. Set `to` when the period ends with days off, or the last week will be reported as partial.
+- **How each date's values are decided**, one field at a time:
+  1. a `days` entry for that date, for the fields it gives;
+  2. otherwise, if the date is in `holidays`: holiday, expected `0`, no window;
+  3. otherwise, the template for its weekday.
+- Holidays outside the range are ignored, so one yearly list can be reused.
+- Everything is still validated: unknown or repeated weekdays, malformed template values, and dates outside `from`/`to` are reported.
+- `from`/`to` are only allowed together with `schedule`. Without a template, the dates are exactly those listed under `days`, as before.
+
+[`examples/input-scenario5-template.yaml`](examples/input-scenario5-template.yaml) is scenario 5 written this way. A test checks that it gives exactly the same results as the fully listed `input-scenario5.yaml`.
 
 ## Output
 
@@ -274,6 +306,7 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 | `input-basic.yaml` | gaps, time before and after the window, a part-time day, early and late shifts |
 | `input-sunday-holiday.yaml` | an ordinary Sunday, weekday holidays, Sunday holidays (short and over 8h) |
 | `input-scenario5.yaml` / `.json` | examples A and B as two consecutive weeks |
+| `input-scenario5-template.yaml` | the same, with a weekly template instead of listing every day |
 
 ## Design
 

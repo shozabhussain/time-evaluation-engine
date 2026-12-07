@@ -207,6 +207,54 @@ class WageRulesTest {
     }
 
     @Test
+    void exclusiveGroupMakesLowerPriorityWagesDependOnHigherOnes() throws Exception {
+        var rules = WageRules.parse("""
+                wages:
+                  - { name: SUNDAY_WORK, period: DAY, when: 'weekday == "SUN"', expr: 'attendance' }
+                  - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'attendance' }
+                exclusive:
+                  - [HOLIDAY_WORK, SUNDAY_WORK]
+                """, Format.YAML);
+        assertEquals(List.of("HOLIDAY_WORK", "SUNDAY_WORK"), rules.rules().stream().map(CompiledRule::name).toList());
+        assertEquals(List.of("HOLIDAY_WORK"), rules.rules().get(1).outrankedBy());
+    }
+
+    @Test
+    void rejectsInvalidExclusiveGroups() {
+        List<String> problems = problems("""
+                wages:
+                  - { name: A, period: DAY, expr: 'attendance' }
+                  - { name: B, period: DAY, expr: 'attendance' }
+                  - { name: C, period: DAY, expr: 'attendance' }
+                  - { name: W, period: WEEK, expr: 'sum(A)' }
+                exclusive:
+                  - [A]
+                  - [B, MISSING]
+                  - [A, W]
+                  - [A, C]
+                  - [B, A]
+                  - [B, B]
+                """);
+        assertEquals(5, problems.size(), String.join("\n", problems));
+        assertTrue(problems.get(0).contains("exclusive group 1 [A]: needs at least two rules"));
+        assertTrue(problems.get(1).contains("exclusive group 2 [B, MISSING]: unknown rule MISSING"));
+        assertTrue(problems.get(2).contains("A is DAY and W is WEEK"));
+        assertTrue(problems.get(3).contains("exclusive group 5 [B, A]: A is already in exclusive group 4"));
+        assertTrue(problems.get(4).contains("exclusive group 6 [B, B]: B is listed twice"));
+    }
+
+    @Test
+    void higherPriorityWageCannotDependOnLowerOne() {
+        assertSingleProblem("""
+                wages:
+                  - { name: SUNDAY_WORK, period: DAY, expr: 'attendance' }
+                  - { name: HOLIDAY_WORK, period: DAY, expr: 'SUNDAY_WORK' }
+                exclusive:
+                  - [HOLIDAY_WORK, SUNDAY_WORK]
+                """, "a higher-priority rule cannot use a lower-priority one");
+    }
+
+    @Test
     void rejectsEmptyFiles() {
         assertSingleProblem("wages: []", "defines no wages");
     }

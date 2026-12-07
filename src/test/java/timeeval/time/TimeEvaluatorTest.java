@@ -169,6 +169,40 @@ class TimeEvaluatorTest {
     }
 
     @Test
+    void scenario4_exclusiveGroupEnforcesPrecedence() throws Exception {
+        // No "&& !holiday" needed: the group makes the holiday wage win over the Sunday wage.
+        String rules = """
+                wages:
+                  - { name: SUNDAY_WORK, period: DAY, when: 'weekday == "SUN"', expr: 'attendance' }
+                  - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'attendance' }
+                  - { name: CHRISTMAS_WORK, period: DAY, when: 'date.endsWith("-12-25")', expr: 'attendance' }
+                  - { name: SUNDAY_PREMIUM, period: DAY, expr: 'SUNDAY_WORK * 0.5' }
+                  - { name: WEEKLY_SUNDAY_WORK, period: WEEK, expr: 'sum(SUNDAY_WORK)' }
+                exclusive:
+                  - [CHRISTMAS_WORK, HOLIDAY_WORK, SUNDAY_WORK]
+                """;
+        var results = evaluate(rules, List.of(
+                day(LocalDate.of(2026, 12, 13), false, "0", Optional.empty(), "10:00-13:00"),    // Sunday
+                day(LocalDate.of(2026, 12, 20), true, "0", Optional.empty(), "10:00-12:00"),     // Sunday + holiday
+                day(LocalDate.of(2026, 12, 25), true, "0", Optional.empty(), "08:00-12:00"),     // Christmas (Fri)
+                day(LocalDate.of(2027, 12, 26), true, "0", Optional.empty(), "08:00-09:00")));   // holiday Sunday
+
+        assertEquals(Duration.ofHours(3), value(results, "SUNDAY_WORK", "2026-12-13"));
+        assertEquals(Duration.ofMinutes(90), value(results, "SUNDAY_PREMIUM", "2026-12-13"));
+
+        assertEquals(Duration.ofHours(2), value(results, "HOLIDAY_WORK", "2026-12-20"));
+        assertEquals(Duration.ZERO, value(results, "SUNDAY_WORK", "2026-12-20"), "holiday outranks Sunday");
+        assertEquals(Duration.ZERO, value(results, "SUNDAY_PREMIUM", "2026-12-20"),
+                "rules referring to SUNDAY_WORK see the value after precedence");
+
+        assertEquals(Duration.ofHours(4), value(results, "CHRISTMAS_WORK", "2026-12-25"));
+        assertEquals(Duration.ZERO, value(results, "HOLIDAY_WORK", "2026-12-25"), "Christmas outranks holiday");
+
+        assertEquals(Duration.ofHours(3), value(results, "WEEKLY_SUNDAY_WORK", "2026-W50"));
+        assertEquals(Duration.ZERO, value(results, "WEEKLY_SUNDAY_WORK", "2026-W51"));
+    }
+
+    @Test
     void hiddenWagesAreNotReported() throws Exception {
         var results = evaluate(week(MONDAY, 9, 9, 8, 8, 8, 4, 0));
         assertTrue(results.stream().noneMatch(r -> r.wage().equals("WEEKLY_OT_RAW")));

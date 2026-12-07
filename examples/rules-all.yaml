@@ -21,7 +21,8 @@ wages:
     period: DAY
     expr: 'attendance_outside_window'
 
-  # Scenario 4: holiday work, and Sunday work only when the Sunday is not also a holiday.
+  # Scenario 4: holiday work and Sunday work. A Sunday that is also a holiday must produce
+  # only the holiday wage: see the `exclusive` group at the end of the file.
   - name: HOLIDAY_WORK
     period: DAY
     when: 'holiday'
@@ -29,7 +30,7 @@ wages:
 
   - name: SUNDAY_WORK
     period: DAY
-    when: 'weekday == "SUN" && !holiday'
+    when: 'weekday == "SUN"'
     expr: 'ATTENDANCE'
 
   # Scenario 5: weekly overtime above 40 hours over all seven days, reduced by the
@@ -55,3 +56,8 @@ wages:
   - name: MONTHLY_DAILY_OT
     period: MONTH
     expr: 'sum(DAILY_OT)'
+
+# Precedence between overlapping wages: per day, only the first non-zero wage of each group
+# counts, and the others become 0. Here a holiday outranks a Sunday (scenario 4).
+exclusive:
+  - [HOLIDAY_WORK, SUNDAY_WORK]

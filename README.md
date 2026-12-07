@@ -26,7 +26,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (99 tests)
+./mvnw test                       # run the test suite (103 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -91,6 +91,29 @@ wages:
 - In YAML, wrap CEL in single quotes so its `"..."` strings need no escaping.
 - In JSON, use CEL's single-quoted strings: `"expr": "duration('8h')"`.
 - Use `>-` for expressions that span several lines.
+
+### Precedence between overlapping wages
+
+Some wages must not both be paid for the same time. For example, a Sunday that is also a holiday pays only the holiday wage. List such wages in an `exclusive` group, highest priority first:
+
+```yaml
+exclusive:
+  - [HOLIDAY_WORK, SUNDAY_WORK]                  # holiday outranks Sunday
+```
+
+Groups can be any length, e.g. `[CHRISTMAS_WORK, HOLIDAY_WORK, SUNDAY_WORK]`.
+
+For each day (or week, or month), the first wage in the group with a non-zero value keeps it, and the rest become 0. Rules that refer to a lower-priority wage see the value **after** precedence is applied. For example, a `SUNDAY_PREMIUM: SUNDAY_WORK * 0.5` is 0 on a holiday Sunday.
+
+The engine checks groups when it loads the file:
+- every member exists
+- all members have the same period
+- a wage belongs to at most one group
+- a group has at least two wages
+
+Internally, each lower-priority wage depends on the higher-priority ones, so ordering and cycle detection need nothing new. A higher-priority wage that uses a lower-priority one is reported as a cycle, with a hint.
+
+Without groups, the same result can be written by hand: `when: 'weekday == "SUN" && !holiday'`. But every lower wage has to negate every higher one, and forgetting one silently pays twice.
 
 ### What a rule can use
 
@@ -183,7 +206,7 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 | 1 | Attendance, excluding gaps | `ATTENDANCE: attendance` |
 | 2 | Daily overtime, minimum zero | `max(duration("0s"), ATTENDANCE - expected)` ([rules-expected-ot.yaml](examples/rules-expected-ot.yaml)), or a fixed threshold `- duration("8h")` |
 | 3 | Time outside the expected window | `attendance_outside_window` |
-| 4 | Sunday vs. holiday work; holiday wins | `HOLIDAY_WORK when: holiday`, `SUNDAY_WORK when: weekday == "SUN" && !holiday` |
+| 4 | Sunday vs. holiday work; holiday wins | `HOLIDAY_WORK when: holiday`, `SUNDAY_WORK when: weekday == "SUN"`, `exclusive: [[HOLIDAY_WORK, SUNDAY_WORK]]` |
 | 5 | Weekly overtime reduced by daily overtime | `WEEKLY_OT_RAW` (hidden), then `max(duration("0s"), WEEKLY_OT_RAW - sum(DAILY_OT))` |
 
 [`examples/rules-extended.yaml`](examples/rules-extended.yaml) adds wages **by configuration only**: night work, a 25% night premium, holiday night work, Saturday work, undertime, and hours on long days. They are deliberately listed out of dependency order.
@@ -245,7 +268,7 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 
 ## Trade-offs
 - **CEL syntax.** CEL is more verbose than a custom language: `duration("8h")` rather than `8h`, and `&&`/`!` rather than `and`/`not`. In exchange, users get a documented standard, and we maintain no parser. CEL also pulls in protobuf and Guava, so the runnable jar is about 10 MB.
-- **Sunday/holiday exclusivity is expressed in configuration** (`&& !holiday`), not by an engine feature such as exclusive groups or priorities. It is the smallest mechanism that covers the requirement. The shipped config and the tests lock the behaviour in.
+- **Exclusivity is "first non-zero wins", per period.** Groups decide which wage is paid; they don't split time between wages. If a business rule needs part of a day as one wage and the rest as another (e.g. holiday hours up to 8h, Sunday hours beyond), that is written as expressions, not as a group. A negative value counts as non-zero.
 - **WEEK wages are not visible in MONTH rules.** Weeks cross month boundaries, so a weekly value has no single correct month. Monthly totals are built from DAY wages, which always belong to exactly one month. Attributing weekly values by week start or by day share would be possible, but would hide a business decision inside the engine.
 - **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage. The generic core supports a different result type per scope, if another domain needs one.
 - **Values built at runtime are not checked at load time.** Literal arguments are checked in every branch, but a duration built from a computed string (e.g. `duration(string(x) + "h")`) can only fail during evaluation. It is then reported with the rule's name.

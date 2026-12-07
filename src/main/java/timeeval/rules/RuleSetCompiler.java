@@ -42,6 +42,17 @@ public final class RuleSetCompiler {
     }
 
     public static CompiledRuleSet compile(List<RuleDefinition> definitions, RuleEnvironment env) {
+        return compile(definitions, List.of(), env);
+    }
+
+    /**
+     * @param exclusiveGroups lists of rule names in priority order. In each group, at most one rule is non-zero for
+     *                        any evaluation: the first rule in the list with a non-zero value keeps it, and every
+     *                        rule after it yields its zero value. Each lower-priority rule therefore depends on the
+     *                        higher-priority ones.
+     */
+    public static CompiledRuleSet compile(List<RuleDefinition> definitions, List<List<String>> exclusiveGroups,
+                                          RuleEnvironment env) {
         List<String> problems = new ArrayList<>();
         Map<String, RuleDefinition> byName = new LinkedHashMap<>();
 
@@ -66,10 +77,13 @@ public final class RuleSetCompiler {
             byName.put(def.name(), def);
         }
 
+        Map<String, List<String>> outrankedBy = exclusivity(exclusiveGroups, byName, problems);
+
         Map<String, CompiledRule> compiled = new HashMap<>();
         LinkedHashMap<String, Set<String>> dependencies = new LinkedHashMap<>();
         for (RuleDefinition def : byName.values()) {
-            Set<String> deps = new HashSet<>();
+            List<String> higher = outrankedBy.getOrDefault(def.name(), List.of());
+            Set<String> deps = new HashSet<>(higher);
             Optional<Program> when = Optional.empty();
             if (def.when() != null && !def.when().isBlank()) {
                 when = compileOne(env, def, "when", def.when(), SimpleType.BOOL, byName, deps, problems);
@@ -85,7 +99,8 @@ public final class RuleSetCompiler {
                         + def.name() + " → " + def.name());
                 continue;
             }
-            CompiledRule rule = new CompiledRule(def, when, expr.get(), Set.copyOf(deps), env.zeroValue(def.scope()));
+            CompiledRule rule = new CompiledRule(def, when, expr.get(), Set.copyOf(deps), higher,
+                    env.zeroValue(def.scope()));
             dryRun(rule, env, problems);
             compiled.put(def.name(), rule);
             dependencies.put(def.name(), rule.dependencies());
@@ -95,8 +110,63 @@ public final class RuleSetCompiler {
             throw new RuleConfigException(problems);
         }
 
-        List<String> order = RuleGraph.order(dependencies);
+        List<String> order;
+        try {
+            order = RuleGraph.order(dependencies);
+        } catch (RuleConfigException e) {
+            String cycle = e.problems().get(0);
+            boolean involvesGroup = outrankedBy.keySet().stream().anyMatch(cycle::contains);
+            throw new RuleConfigException(List.of(!involvesGroup ? cycle : cycle
+                    + "\n    hint: in an exclusive group each rule depends on the rules listed before it,"
+                    + " so a higher-priority rule cannot use a lower-priority one"));
+        }
         return new CompiledRuleSet(order.stream().map(compiled::get).toList());
+    }
+
+    /**
+     * Validates the exclusive groups and returns, for each rule in a group, the higher-priority rules of that group.
+     * A rule may belong to at most one group, and all rules of a group must share a scope.
+     */
+    private static Map<String, List<String>> exclusivity(List<List<String>> groups, Map<String, RuleDefinition> rules,
+                                                         List<String> problems) {
+        Map<String, List<String>> outrankedBy = new HashMap<>();
+        Map<String, Integer> groupOf = new HashMap<>();
+        for (int g = 0; g < groups.size(); g++) {
+            List<String> group = groups.get(g) == null ? List.of() : groups.get(g);
+            String label = "exclusive group " + (g + 1) + " " + group;
+            int before = problems.size();
+            if (group.size() < 2) {
+                problems.add(label + ": needs at least two rules");
+            }
+            String scope = null;
+            Set<String> seen = new HashSet<>();
+            for (String name : group) {
+                RuleDefinition def = rules.get(name);
+                if (def == null) {
+                    problems.add(label + ": unknown rule " + name);
+                } else if (scope == null) {
+                    scope = def.scope();
+                } else if (!scope.equals(def.scope())) {
+                    problems.add(label + ": all rules must have the same period, but " + group.get(0) + " is "
+                            + scope + " and " + name + " is " + def.scope());
+                }
+                if (!seen.add(name)) {
+                    problems.add(label + ": " + name + " is listed twice");
+                } else if (groupOf.containsKey(name)) {
+                    problems.add(label + ": " + name + " is already in exclusive group " + (groupOf.get(name) + 1));
+                }
+            }
+            if (problems.size() == before) {
+                // Only a valid group claims its rules, so one mistake is not reported again for later groups.
+                for (String name : group) {
+                    groupOf.put(name, g);
+                }
+                for (int i = 1; i < group.size(); i++) {
+                    outrankedBy.put(group.get(i), List.copyOf(group.subList(0, i)));
+                }
+            }
+        }
+        return outrankedBy;
     }
 
     private static Optional<Program> compileOne(RuleEnvironment env, RuleDefinition def, String field, String source,

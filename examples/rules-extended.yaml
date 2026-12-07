@@ -38,3 +38,16 @@ wages:
     when: 'attendance > duration("10h")'
     expr: 'attendance'
     output: false
+
+  # Splitting one day's hours between two wages: holiday pay for the first 8 hours of a holiday,
+  # Sunday pay for the rest of a Sunday. These two must NOT be in an exclusive group: a group
+  # pays only one of them, which would drop the Sunday hours beyond 8h on a holiday Sunday.
+  - name: SUNDAY_WORK              # uses HOLIDAY_WORK, so the 8h limit is written only once
+    period: DAY
+    when: 'weekday == "SUN"'
+    expr: 'holiday ? attendance - HOLIDAY_WORK : attendance'
+
+  - name: HOLIDAY_WORK
+    period: DAY
+    when: 'holiday'
+    expr: 'min(attendance, duration("8h"))'

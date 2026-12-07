@@ -26,7 +26,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (103 tests)
+./mvnw test                       # run the test suite (105 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -209,12 +209,12 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 | 4 | Sunday vs. holiday work; holiday wins | `HOLIDAY_WORK when: holiday`, `SUNDAY_WORK when: weekday == "SUN"`, `exclusive: [[HOLIDAY_WORK, SUNDAY_WORK]]` |
 | 5 | Weekly overtime reduced by daily overtime | `WEEKLY_OT_RAW` (hidden), then `max(duration("0s"), WEEKLY_OT_RAW - sum(DAILY_OT))` |
 
-[`examples/rules-extended.yaml`](examples/rules-extended.yaml) adds wages **by configuration only**: night work, a 25% night premium, holiday night work, Saturday work, undertime, and hours on long days. They are deliberately listed out of dependency order.
+[`examples/rules-extended.yaml`](examples/rules-extended.yaml) adds wages **by configuration only**: night work, a 25% night premium, holiday night work, Saturday work, undertime, hours on long days, and a split of one day's hours between two wages (holiday pay for the first 8h, Sunday pay beyond that). They are deliberately listed out of dependency order.
 
 | Example input | Shows |
 |---|---|
 | `input-basic.yaml` | gaps, time before and after the window, a part-time day, early and late shifts |
-| `input-sunday-holiday.yaml` | an ordinary Sunday, a weekday holiday, a Sunday that is also a holiday |
+| `input-sunday-holiday.yaml` | an ordinary Sunday, weekday holidays, Sunday holidays (short and over 8h) |
 | `input-scenario5.yaml` / `.json` | examples A and B as two consecutive weeks |
 
 ## Design
@@ -268,7 +268,7 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 
 ## Trade-offs
 - **CEL syntax.** CEL is more verbose than a custom language: `duration("8h")` rather than `8h`, and `&&`/`!` rather than `and`/`not`. In exchange, users get a documented standard, and we maintain no parser. CEL also pulls in protobuf and Guava, so the runnable jar is about 10 MB.
-- **Exclusivity is "first non-zero wins", per period.** Groups decide which wage is paid; they don't split time between wages. If a business rule needs part of a day as one wage and the rest as another (e.g. holiday hours up to 8h, Sunday hours beyond), that is written as expressions, not as a group. A negative value counts as non-zero.
+- **Exclusivity is "first non-zero wins", per period.** Groups decide which wage is paid; they don't split time between wages. If a business rule needs part of a day as one wage and the rest as another (e.g. holiday hours up to 8h, Sunday hours beyond), that is written as expressions, not as a group: see `HOLIDAY_WORK` and `SUNDAY_WORK` in [rules-extended.yaml](examples/rules-extended.yaml). A negative value counts as non-zero.
 - **WEEK wages are not visible in MONTH rules.** Weeks cross month boundaries, so a weekly value has no single correct month. Monthly totals are built from DAY wages, which always belong to exactly one month. Attributing weekly values by week start or by day share would be possible, but would hide a business decision inside the engine.
 - **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage. The generic core supports a different result type per scope, if another domain needs one.
 - **Values built at runtime are not checked at load time.** Literal arguments are checked in every branch, but a duration built from a computed string (e.g. `duration(string(x) + "h")`) can only fail during evaluation. It is then reported with the rule's name.

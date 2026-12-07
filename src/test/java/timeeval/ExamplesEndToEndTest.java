@@ -105,6 +105,30 @@ class ExamplesEndToEndTest {
         assertEquals("2h", value(holidays, "HOLIDAY_NIGHT", "2026-12-27"));
     }
 
+    @Test
+    void holidayPayForTheFirstEightHoursSundayPayBeyond() throws Exception {
+        var results = run("rules-extended.yaml", "input-sunday-holiday.yaml");
+        // Ordinary Sunday: all Sunday pay
+        assertEquals("3h", value(results, "SUNDAY_WORK", "2026-12-20"));
+        assertEquals("0h", value(results, "HOLIDAY_WORK", "2026-12-20"));
+        // Sunday holiday of 4h: within the 8h of holiday pay
+        assertEquals("4h", value(results, "HOLIDAY_WORK", "2026-12-27"));
+        assertEquals("0h", value(results, "SUNDAY_WORK", "2026-12-27"));
+        // Weekday holiday of 9h: 8h holiday pay; the extra hour is neither
+        assertEquals("8h", value(results, "HOLIDAY_WORK", "2027-12-24"));
+        assertEquals("0h", value(results, "SUNDAY_WORK", "2027-12-24"));
+        // Sunday holiday of 10h: split, nothing counted twice or lost
+        assertEquals("8h", value(results, "HOLIDAY_WORK", "2027-12-26"));
+        assertEquals("2h", value(results, "SUNDAY_WORK", "2027-12-26"));
+    }
+
+    @Test
+    void scenario4StillPaysOnlyTheHolidayWageOnTheNewDays() throws Exception {
+        var results = run("rules-all.yaml", "input-sunday-holiday.yaml");
+        assertEquals("10h", value(results, "HOLIDAY_WORK", "2027-12-26"));
+        assertEquals("0h", value(results, "SUNDAY_WORK", "2027-12-26"));
+    }
+
     static Stream<Path> invalidConfigs() throws Exception {
         return Files.list(EXAMPLES.resolve("invalid")).sorted();
     }

@@ -1,0 +1,158 @@
+package timeeval.rules;
+
+import dev.cel.bundle.Cel;
+import dev.cel.common.CelAbstractSyntaxTree;
+import dev.cel.common.CelValidationResult;
+import dev.cel.common.types.CelType;
+import dev.cel.common.types.SimpleType;
+import dev.cel.runtime.CelEvaluationException;
+import dev.cel.runtime.CelRuntime.Program;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Turns rule definitions into an ordered, fully checked {@link CompiledRuleSet}.
+ *
+ * <p>Everything that can be checked before any data is seen is checked here, and all problems are reported together:
+ * names, scopes, CEL syntax and types, references to unknown or invisible rules, cycles, and runtime-only errors
+ * found by a dry run (such as {@code duration("8x")}).
+ */
+public final class RuleSetCompiler {
+
+    /** Rule names must look different from CEL keywords and comprehension variables such as {@code d}. */
+    private static final Pattern NAME = Pattern.compile("[A-Z][A-Z0-9_]*");
+    private static final Pattern UNDECLARED = Pattern.compile("undeclared reference to '([^']+)'");
+
+    private RuleSetCompiler() {
+    }
+
+    public static CompiledRuleSet compile(List<RuleDefinition> definitions, RuleEnvironment env) {
+        List<String> problems = new ArrayList<>();
+        Map<String, RuleDefinition> byName = new LinkedHashMap<>();
+
+        for (RuleDefinition def : definitions) {
+            String label = def.name() == null ? "<unnamed rule>" : def.name();
+            if (def.name() == null || !NAME.matcher(def.name()).matches()) {
+                problems.add(label + ": name must be UPPER_SNAKE_CASE (letters, digits, underscores)");
+                continue;
+            }
+            if (byName.containsKey(def.name())) {
+                problems.add(label + ": duplicate rule name");
+                continue;
+            }
+            if (def.scope() == null || !env.scopes().contains(def.scope())) {
+                problems.add(label + ": unknown scope '" + def.scope() + "' (expected one of " + env.scopes() + ")");
+                continue;
+            }
+            if (def.expr() == null || def.expr().isBlank()) {
+                problems.add(label + ": expr is required");
+                continue;
+            }
+            byName.put(def.name(), def);
+        }
+
+        Map<String, CompiledRule> compiled = new HashMap<>();
+        LinkedHashMap<String, Set<String>> dependencies = new LinkedHashMap<>();
+        for (RuleDefinition def : byName.values()) {
+            Cel cel = env.cel(def.scope());
+            Set<String> deps = new HashSet<>();
+            Optional<Program> when = Optional.empty();
+            if (def.when() != null && !def.when().isBlank()) {
+                when = compileOne(cel, def, "when", def.when(), SimpleType.BOOL, byName, deps, problems);
+            }
+            Optional<Program> expr = compileOne(cel, def, "expr", def.expr(), env.resultType(def.scope()),
+                    byName, deps, problems);
+            if (expr.isEmpty() || (def.when() != null && !def.when().isBlank() && when.isEmpty())) {
+                continue;
+            }
+            if (deps.contains(def.name())) {
+                // CEL cannot see this: a rule's own name is declared in its scope.
+                problems.add(def.name() + ": rules depend on each other in a cycle: "
+                        + def.name() + " → " + def.name());
+                continue;
+            }
+            CompiledRule rule = new CompiledRule(def, when, expr.get(), Set.copyOf(deps), env.zeroValue(def.scope()));
+            dryRun(rule, env, problems);
+            compiled.put(def.name(), rule);
+            dependencies.put(def.name(), rule.dependencies());
+        }
+
+        if (!problems.isEmpty()) {
+            throw new RuleConfigException(problems);
+        }
+
+        List<String> order = RuleGraph.order(dependencies);
+        return new CompiledRuleSet(order.stream().map(compiled::get).toList());
+    }
+
+    private static Optional<Program> compileOne(Cel cel, RuleDefinition def, String field, String source,
+                                                CelType expectedType, Map<String, RuleDefinition> rules,
+                                                Set<String> deps, List<String> problems) {
+        CelValidationResult result = cel.compile(source);
+        if (result.hasError()) {
+            problems.add(def.name() + "." + field + ": " + explain(result.getErrorString(), def, rules));
+            return Optional.empty();
+        }
+        try {
+            CelAbstractSyntaxTree ast = result.getAst();
+            if (!ast.getResultType().equals(expectedType)) {
+                problems.add(def.name() + "." + field + ": must evaluate to " + typeName(expectedType)
+                        + " but evaluates to " + typeName(ast.getResultType()));
+                return Optional.empty();
+            }
+            // References also include comprehension variables, so keep only names of other rules.
+            ast.getReferenceMap().values().stream()
+                    .filter(ref -> ref.value().isEmpty() && ref.overloadIds().isEmpty())
+                    .map(ref -> ref.name())
+                    .filter(rules::containsKey)
+                    .forEach(deps::add);
+            return Optional.of(cel.createProgram(ast));
+        } catch (Exception e) {
+            problems.add(def.name() + "." + field + ": " + e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** CEL names some types after their protobuf representation; show what rule authors write. */
+    private static String typeName(CelType type) {
+        return type.name().replace("google.protobuf.Duration", "duration")
+                .replace("google.protobuf.Timestamp", "timestamp");
+    }
+
+    /** Adds a hint when CEL rejects a reference to a rule that exists but is not visible from this scope. */
+    private static String explain(String celError, RuleDefinition def, Map<String, RuleDefinition> rules) {
+        StringBuilder message = new StringBuilder(celError.strip());
+        Matcher m = UNDECLARED.matcher(celError);
+        Set<String> hinted = new HashSet<>();
+        while (m.find()) {
+            RuleDefinition other = rules.get(m.group(1));
+            if (other != null && hinted.add(other.name())) {
+                message.append("\n    hint: ").append(other.name()).append(" is a ").append(other.scope())
+                        .append(" rule, which ").append(def.scope()).append(" rules cannot refer to");
+            }
+        }
+        return message.toString();
+    }
+
+    /** Runs the rule once against sample values to catch errors CEL only finds at runtime. */
+    private static void dryRun(CompiledRule rule, RuleEnvironment env, List<String> problems) {
+        var variables = env.sampleVariables(rule.scope());
+        var functions = env.sampleFunctions(rule.scope());
+        try {
+            if (rule.when().isPresent()) {
+                rule.when().get().eval(variables, functions);
+            }
+            rule.expr().eval(variables, functions);
+        } catch (CelEvaluationException | RuntimeException e) {
+            problems.add(rule.name() + ": fails when evaluated: " + e.getMessage());
+        }
+    }
+}

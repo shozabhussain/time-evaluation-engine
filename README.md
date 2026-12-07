@@ -13,6 +13,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 ## Contents
 - [Setup and running](#setup-and-running)
 - [Input](#input)
+- [Output](#output)
 - [Writing rules](#writing-rules)
 - [How evaluation works](#how-evaluation-works) (with a worked example)
 - [The five scenarios](#the-five-scenarios)
@@ -75,6 +76,63 @@ attendance:
   - intervals with start ≥ end
   - overlapping intervals
   - attendance on a date that has no daily information
+
+## Output
+
+The output has one row per wage per period: each day for DAY wages, each Monday–Sunday week for WEEK wages, and each calendar month for MONTH wages. Wages marked `output: false` never appear.
+
+**Table (default)**, for people to read:
+
+```
+PERIOD  KEY                WAGE                VALUE
+DAY     2026-12-07         OUTSIDE_WINDOW      1h30m
+WEEK    2026-W51           WEEKLY_OT              4h
+MONTH   2026-12 (partial)  MONTHLY_ATTENDANCE    88h
+```
+
+- Durations are written as hours and minutes: `9h`, `1h30m`, `45m`, `0h`, and `-2h` for a negative value.
+- `KEY` is the date, the ISO week (`2026-W51`) or the month (`2026-12`).
+- `(partial)` means the input does not cover every day of that week or month, so its totals cover only the days present.
+- Rows are sorted by period type, then date. Within a period, wages appear in evaluation order.
+- **Zero values are hidden** to keep the table readable. Every wage is computed for every day, so most rows would be `0h`. Add `--show-zeros` to list them all.
+
+**JSON (`--json`)**, for other programs:
+
+```json
+{
+  "wages" : [ {
+    "period" : "DAY",
+    "key" : "2026-12-07",
+    "start" : "2026-12-07",
+    "end" : "2026-12-07",
+    "partial" : false,
+    "wage" : "OUTSIDE_WINDOW",
+    "minutes" : 90,
+    "display" : "1h30m"
+  }, {
+    "period" : "MONTH",
+    "key" : "2026-12",
+    "start" : "2026-12-01",
+    "end" : "2026-12-31",
+    "partial" : true,
+    "wage" : "MONTHLY_ATTENDANCE",
+    "minutes" : 5280,
+    "display" : "88h"
+  } ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `period` | `DAY`, `WEEK` or `MONTH` |
+| `key` | the date, ISO week or month, as in the table |
+| `start`, `end` | the first and last date of the period (inclusive) |
+| `partial` | `true` if the input does not cover every day of the period |
+| `wage` | the wage name |
+| `minutes` | the exact value as a whole number of minutes; use this in calculations |
+| `display` | the same value as written in the table |
+
+JSON **always includes zero values**, so a missing row never has to be read as "zero". `--show-zeros` has no effect with `--json`.
 
 ## Writing rules
 

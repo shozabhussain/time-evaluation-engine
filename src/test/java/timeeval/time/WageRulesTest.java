@@ -125,7 +125,7 @@ class WageRulesTest {
         assertSingleProblem("""
                 wages:
                   - { name: A, period: DAY, expr: 'attendance - duration("8x")' }
-                """, "A: fails when evaluated");
+                """, "A.expr: duration(\"8x\") is invalid");
     }
 
     @Test
@@ -133,7 +133,36 @@ class WageRulesTest {
         assertSingleProblem("""
                 wages:
                   - { name: NIGHT, period: DAY, expr: 'attendance_between("22:00", "6am")' }
-                """, "NIGHT: fails when evaluated");
+                """, "NIGHT.expr: attendance_between(\"22:00\", \"6am\") is invalid: expected HH:MM but got '6am'");
+    }
+
+    @Test
+    void badLiteralInABranchTheSampleValuesSkipIsStillCaught() {
+        // The sample day is not a holiday, so a dry run alone would never evaluate the first branch.
+        assertSingleProblem("""
+                wages:
+                  - { name: PREMIUM, period: DAY, expr: 'holiday ? attendance - duration("8x") : duration("0s")' }
+                """, "PREMIUM.expr: duration(\"8x\") is invalid");
+    }
+
+    @Test
+    void badLiteralBehindShortCircuitIsStillCaught() {
+        assertSingleProblem("""
+                wages:
+                  - name: LATE_HOLIDAY
+                    period: DAY
+                    when: 'holiday && attendance_between("22:00", "25:00") > duration("0s")'
+                    expr: 'attendance'
+                """, "LATE_HOLIDAY.when: attendance_between(\"22:00\", \"25:00\") is invalid");
+    }
+
+    @Test
+    void validLiteralsPass() throws Exception {
+        var rules = WageRules.parse("""
+                wages:
+                  - { name: A, period: DAY, expr: 'holiday ? attendance_between("22:00", "06:00") : duration("8h30m")' }
+                """, Format.YAML);
+        assertEquals(1, rules.rules().size());
     }
 
     @Test

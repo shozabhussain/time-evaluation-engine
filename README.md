@@ -26,7 +26,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (96 tests)
+./mvnw test                       # run the test suite (99 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -122,7 +122,11 @@ The engine rejects the rules file, listing every problem, for:
 - invalid names or periods
 - duplicate names
 
-Each rule is also **dry-run** once against sample values, which catches errors CEL only finds at runtime, such as `duration("8x")`. See `examples/invalid/` for each case:
+Some mistakes are invisible to type checking and only show up when an expression runs, such as `duration("8x")` or `attendance_between("22:00", "6am")`. Two further checks catch them at load time:
+- **Literal calls.** Every function call whose arguments are all literals is evaluated on its own, **in every branch**, so `holiday ? duration("8x") : ...` is caught even though the dry run's sample day is not a holiday.
+- **Dry run.** Each whole rule is run once against sample values, which catches the rest of the evaluated path.
+
+See `examples/invalid/` for each case:
 
 ```
 error in examples/invalid/type-error.yaml: invalid rule configuration:
@@ -196,7 +200,7 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 timeeval
 ├── rules/      generic rule core: knows nothing about attendance
 │   ├── RuleDefinition, RuleEnvironment      what a domain supplies (variables, functions, types per scope)
-│   ├── RuleSetCompiler                      CEL compile + type check, dependencies, dry run, all problems at once
+│   ├── RuleSetCompiler                      CEL compile + type check, dependencies, literal checks, dry run, all problems at once
 │   ├── RuleGraph                            dependency ordering (Kahn) and cycle reporting
 │   └── CompiledRule(Set), StructuredFiles   executable rules; YAML/JSON reading
 ├── time/       the time-evaluation domain
@@ -244,7 +248,7 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 - **Sunday/holiday exclusivity is expressed in configuration** (`&& !holiday`), not by an engine feature such as exclusive groups or priorities. It is the smallest mechanism that covers the requirement. The shipped config and the tests lock the behaviour in.
 - **WEEK wages are not visible in MONTH rules.** Weeks cross month boundaries, so a weekly value has no single correct month. Monthly totals are built from DAY wages, which always belong to exactly one month. Attributing weekly values by week start or by day share would be possible, but would hide a business decision inside the engine.
 - **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage. The generic core supports a different result type per scope, if another domain needs one.
-- **The dry run catches runtime errors only on the evaluated path.** An error inside a ternary branch that isn't taken with the sample values can still surface during evaluation. It is then reported with the rule's name.
+- **Values built at runtime are not checked at load time.** Literal arguments are checked in every branch, but a duration built from a computed string (e.g. `duration(string(x) + "h")`) can only fail during evaluation. It is then reported with the rule's name.
 
 ## Not done / possible extensions
 - **Intervals across midnight** (one 22:00–06:00 shift spanning two dates). Today such a shift is two intervals on two dates.

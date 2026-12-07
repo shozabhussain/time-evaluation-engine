@@ -2,9 +2,12 @@ package timeeval.rules;
 
 import dev.cel.bundle.Cel;
 import dev.cel.common.CelAbstractSyntaxTree;
+import dev.cel.common.CelValidationException;
 import dev.cel.common.CelValidationResult;
 import dev.cel.common.ast.CelExpr;
 import dev.cel.common.navigation.CelNavigableAst;
+import dev.cel.parser.CelUnparser;
+import dev.cel.parser.CelUnparserFactory;
 import dev.cel.common.types.CelType;
 import dev.cel.common.types.SimpleType;
 import dev.cel.runtime.CelEvaluationException;
@@ -32,6 +35,7 @@ public final class RuleSetCompiler {
 
     /** Rule names must look different from CEL keywords and comprehension variables such as {@code d}. */
     private static final Pattern NAME = Pattern.compile("[A-Z][A-Z0-9_]*");
+    private static final CelUnparser UNPARSER = CelUnparserFactory.newUnparser();
     private static final Pattern UNDECLARED = Pattern.compile("undeclared reference to '([^']+)'");
 
     private RuleSetCompiler() {
@@ -120,6 +124,9 @@ public final class RuleSetCompiler {
                         + "' has the same name as a rule; use a different name, e.g. d"));
                 return Optional.empty();
             }
+            if (!literalCallsEvaluate(env, def, field, ast, problems)) {
+                return Optional.empty();
+            }
             // References also include loop variables, so keep only names of other rules.
             ast.getReferenceMap().values().stream()
                     .filter(ref -> ref.value().isEmpty() && ref.overloadIds().isEmpty())
@@ -131,6 +138,50 @@ public final class RuleSetCompiler {
             problems.add(def.name() + "." + field + ": " + e.getMessage());
             return Optional.empty();
         }
+    }
+
+    /**
+     * Evaluates, on its own, every function call whose arguments are all literals, such as {@code duration("8x")}
+     * or {@code attendance_between("22:00", "6am")}. Unlike the dry run, this does not depend on which branch of a
+     * condition the sample values reach, so a bad literal anywhere in the rule is found at load time.
+     */
+    private static boolean literalCallsEvaluate(RuleEnvironment env, RuleDefinition def, String field,
+                                                CelAbstractSyntaxTree ast, List<String> problems) {
+        Cel cel = env.cel(def.scope());
+        List<CelExpr> literalCalls = CelNavigableAst.fromAst(ast).getRoot().allNodes()
+                .filter(node -> node.getKind() == CelExpr.ExprKind.Kind.CALL)
+                .map(node -> node.expr())
+                .filter(e -> e.call().target().isEmpty() && !e.call().args().isEmpty()
+                        && e.call().args().stream()
+                                .allMatch(arg -> arg.exprKind().getKind() == CelExpr.ExprKind.Kind.CONSTANT))
+                .toList();
+        boolean ok = true;
+        for (CelExpr call : literalCalls) {
+            CelAbstractSyntaxTree callAst = CelAbstractSyntaxTree.newParsedAst(call, ast.getSource());
+            CelAbstractSyntaxTree checked;
+            try {
+                checked = cel.check(callAst).getAst();
+            } catch (CelValidationException e) {
+                continue;   // cannot be checked in isolation; the whole rule already type-checked
+            }
+            try {
+                cel.createProgram(checked).eval(env.sampleVariables(def.scope()), env.sampleFunctions(def.scope()));
+            } catch (CelEvaluationException | RuntimeException e) {
+                problems.add(def.name() + "." + field + ": " + UNPARSER.unparse(callAst) + " is invalid: "
+                        + rootMessage(e));
+                ok = false;
+            }
+        }
+        return ok;
+    }
+
+    private static String rootMessage(Throwable e) {
+        Throwable root = e;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String message = root.getMessage() == null ? root.toString() : root.getMessage();
+        return message.replaceFirst("^evaluation error at <input>:\\d+: ", "");
     }
 
     /** Variables introduced by macros such as {@code list.exists(d, ...)}; CEL's internal accumulator is excluded. */

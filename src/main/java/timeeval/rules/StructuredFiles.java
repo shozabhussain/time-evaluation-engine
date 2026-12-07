@@ -30,6 +30,10 @@ public final class StructuredFiles {
         throw new IllegalArgumentException("unsupported file type (use .yaml, .yml or .json): " + path);
     }
 
+    /**
+     * Reads a file into a Java record. Jackson maps fields by name: a YAML/JSON key "wages" fills the record
+     * component {@code wages}. YAML and JSON produce the same objects, which is why both formats behave identically.
+     */
     public static <T> T read(Path path, Class<T> type) throws IOException {
         return read(Files.readString(path), formatOf(path), type);
     }
@@ -40,6 +44,7 @@ public final class StructuredFiles {
 
     public static ObjectMapper mapper(Format format) {
         ObjectMapper mapper = format == Format.YAML ? new ObjectMapper(new YAMLFactory()) : new ObjectMapper();
+        // Unknown fields are errors, so a typo such as "holidy: true" is reported instead of silently ignored.
         return mapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
     }

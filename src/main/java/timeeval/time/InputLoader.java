@@ -29,7 +29,11 @@ import timeeval.time.model.TimeRange;
  */
 public final class InputLoader {
 
-    /** File layout. Fields are strings so that validation can report precise messages. */
+    /**
+     * File layout, filled in by Jackson. Fields are plain strings (not LocalDate, Duration, ...) on purpose:
+     * Jackson would stop at the first bad value with a technical message, whereas parsing them ourselves in
+     * {@link #validate} lets us report every problem, each with its position in the file.
+     */
     public record InputFile(List<DayEntry> days, List<AttendanceEntry> attendance) {
     }
 
@@ -50,12 +54,18 @@ public final class InputLoader {
         return validate(StructuredFiles.read(content, format, InputFile.class));
     }
 
+    /**
+     * Turns the raw file into validated {@link Day}s, sorted by date. Works in two passes: first the daily
+     * information (so we know which dates exist), then the attendance intervals, which must refer to those dates.
+     */
     public static List<Day> validate(InputFile file) {
         List<String> errors = new ArrayList<>();
+        // Parsed daily information, per date.
         Map<LocalDate, DayEntry> dayEntries = new LinkedHashMap<>();
         Map<LocalDate, Optional<TimeRange>> windows = new HashMap<>();
         Map<LocalDate, Duration> expected = new HashMap<>();
 
+        // Pass 1: daily information. On a problem, record it and carry on with the next field or entry.
         List<DayEntry> days = file.days() == null ? List.of() : file.days();
         for (int i = 0; i < days.size(); i++) {
             DayEntry entry = days.get(i);
@@ -92,6 +102,7 @@ public final class InputLoader {
             }
         }
 
+        // Pass 2: attendance intervals, collected per date and checked for overlaps with the same date's others.
         Map<LocalDate, List<TimeRange>> intervals = new HashMap<>();
         List<AttendanceEntry> attendance = file.attendance() == null ? List.of() : file.attendance();
         for (int i = 0; i < attendance.size(); i++) {
@@ -125,6 +136,7 @@ public final class InputLoader {
             sameDay.add(range);
         }
 
+        // Only build Days when everything is valid, so the evaluator never sees half-valid input.
         if (!errors.isEmpty()) {
             throw new InputValidationException(errors);
         }

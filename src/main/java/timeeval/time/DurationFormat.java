@@ -7,6 +7,7 @@ import java.util.regex.Pattern;
 /** Reads and writes durations as {@code 8h}, {@code 30m}, {@code 8h30m} or {@code 0}. */
 public final class DurationFormat {
 
+    /** Optional hours part, then optional minutes part: group 1 = hours, group 2 = minutes. */
     private static final Pattern PATTERN = Pattern.compile("(?:(\\d+)h)?(?:(\\d+)m)?");
 
     private DurationFormat() {

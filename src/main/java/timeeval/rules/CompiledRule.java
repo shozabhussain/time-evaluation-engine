@@ -37,12 +37,15 @@ public record CompiledRule(
      * this one depends on.
      */
     public Object evaluate(Map<String, ?> variables, CelFunctionResolver functions) throws RuleEvaluationException {
+        // Exclusive group: a higher-priority rule already has a value, so this one is suppressed. Those rules are
+        // dependencies, so their values are already in `variables`.
         for (String higher : outrankedBy) {
             if (!zeroValue.equals(variables.get(higher))) {
                 return zeroValue;
             }
         }
         try {
+            // A false `when` gives zero rather than "no value", so other rules and sum() can still use this rule.
             if (when.isPresent() && !Boolean.TRUE.equals(when.get().eval(variables, functions))) {
                 return zeroValue;
             }

@@ -36,6 +36,7 @@ public final class Main {
         Path input = null;
         boolean json = false;
         boolean showZeros = false;
+        // Minimal hand-written argument parsing: four options are not worth a library.
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--rules" -> rules = i + 1 < args.length ? Path.of(args[++i]) : null;
@@ -58,6 +59,8 @@ public final class Main {
             return 2;
         }
 
+        // Load (and fully check) the rules first, then load and evaluate the input. Each kind of failure
+        // gets a message naming the file at fault, and exit code 1.
         try {
             var engine = TimeEvaluationEngine.load(rules);
             var results = engine.evaluate(input);

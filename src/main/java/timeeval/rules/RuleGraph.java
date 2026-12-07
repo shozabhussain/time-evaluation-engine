@@ -12,8 +12,20 @@ import java.util.PriorityQueue;
 import java.util.Set;
 
 /**
- * Orders rules so that every rule comes after the rules it depends on (Kahn's algorithm).
- * When several rules are ready at once, the one declared first goes first, so the order is deterministic.
+ * Orders rules so that every rule comes after the rules it depends on: a "topological sort", using Kahn's
+ * algorithm. When several rules are ready at once, the one declared first goes first, so the order is deterministic.
+ *
+ * <p>Kahn's algorithm in short:
+ * <ol>
+ *   <li>Count, for each rule, how many rules it is still waiting on.</li>
+ *   <li>Every rule waiting on nothing is "ready".</li>
+ *   <li>Repeatedly take a ready rule, append it to the order, and tell each rule that depends on it that it has
+ *       one less to wait for; any that reach zero become ready.</li>
+ *   <li>If rules are left over at the end, they wait on each other: that is a cycle.</li>
+ * </ol>
+ *
+ * <p>Example: WEEKLY_OT needs WEEKLY_OT_RAW and DAILY_OT; both need ATTENDANCE. Order:
+ * ATTENDANCE, DAILY_OT, WEEKLY_OT_RAW, WEEKLY_OT.
  */
 public final class RuleGraph {
 
@@ -26,9 +38,9 @@ public final class RuleGraph {
      * @throws RuleConfigException if the rules depend on each other in a cycle
      */
     public static List<String> order(LinkedHashMap<String, Set<String>> dependencies) {
-        Map<String, Integer> position = new HashMap<>();
-        Map<String, Integer> waitingOn = new HashMap<>();
-        Map<String, List<String>> dependents = new HashMap<>();
+        Map<String, Integer> position = new HashMap<>();          // declaration order, for tie-breaking
+        Map<String, Integer> waitingOn = new HashMap<>();         // how many dependencies are not yet ordered
+        Map<String, List<String>> dependents = new HashMap<>();   // reverse edges: who depends on me
         for (var entry : dependencies.entrySet()) {
             position.put(entry.getKey(), position.size());
             waitingOn.put(entry.getKey(), 0);
@@ -43,6 +55,7 @@ public final class RuleGraph {
             }
         }
 
+        // Ready rules, smallest declaration position first.
         PriorityQueue<String> ready = new PriorityQueue<>((a, b) -> position.get(a) - position.get(b));
         waitingOn.forEach((name, count) -> {
             if (count == 0) {
@@ -60,6 +73,7 @@ public final class RuleGraph {
             }
         }
 
+        // Rules still waiting can never become ready: they are in (or behind) a cycle.
         if (order.size() < dependencies.size()) {
             List<String> cycle = findCycle(dependencies, waitingOn).orElseThrow();
             throw new RuleConfigException(List.of("rules depend on each other in a cycle: " + String.join(" → ", cycle)));
@@ -67,7 +81,10 @@ public final class RuleGraph {
         return order;
     }
 
-    /** Finds one cycle among the rules that could not be ordered, as A → B → A. */
+    /**
+     * Finds one cycle among the rules that could not be ordered, as A → B → A, so the error names the exact rules.
+     * Uses a depth-first walk along dependencies, restricted to unordered rules (waitingOn > 0).
+     */
     private static Optional<List<String>> findCycle(Map<String, Set<String>> dependencies, Map<String, Integer> waitingOn) {
         for (String start : dependencies.keySet()) {
             if (waitingOn.get(start) == 0) {
@@ -82,9 +99,12 @@ public final class RuleGraph {
         return Optional.empty();
     }
 
+    /** Depth-first walk; {@code path} holds the rules on the way here. Meeting one of them again closes a cycle. */
     private static Optional<List<String>> walk(String node, Map<String, Set<String>> dependencies,
                                                Map<String, Integer> waitingOn, Deque<String> path) {
         if (path.contains(node)) {
+            // Return the part of the path from the first visit of `node`, then `node` again to close the loop.
+            // `path` is a stack (newest first), so iterate it oldest-first.
             List<String> cycle = new ArrayList<>();
             boolean inCycle = false;
             for (var it = path.descendingIterator(); it.hasNext(); ) {

@@ -48,6 +48,10 @@ public final class WageRules {
         return compile(StructuredFiles.read(content, format, RulesFile.class));
     }
 
+    /**
+     * Converts the file's wage entries into the generic core's {@link RuleDefinition}s (a wage's period becomes the
+     * rule's scope) and compiles them against a {@link TimeRuleEnvironment} built for these wages.
+     */
     public static CompiledRuleSet compile(RulesFile file) {
         if (file == null || file.wages() == null || file.wages().isEmpty()) {
             throw new RuleConfigException(List.of("the rule file defines no wages"));
@@ -64,6 +68,7 @@ public final class WageRules {
             definitions.add(new RuleDefinition(entry.name(), period, entry.when(), entry.expr(),
                     entry.output() == null || entry.output()));
         }
+        // Compile even if some periods were invalid, so that all problems are reported in one go.
         CompiledRuleSet rules = null;
         try {
             rules = RuleSetCompiler.compile(definitions,

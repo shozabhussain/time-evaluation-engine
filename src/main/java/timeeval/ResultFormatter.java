@@ -29,6 +29,7 @@ public final class ResultFormatter {
                     r.wage(),
                     DurationFormat.format(r.value())});
         }
+        // Column widths = longest cell per column, so the table lines up. Values are right-aligned.
         int[] widths = new int[4];
         for (String[] row : rows) {
             for (int i = 0; i < 4; i++) {

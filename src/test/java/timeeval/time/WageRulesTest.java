@@ -154,6 +154,30 @@ class WageRulesTest {
     }
 
     @Test
+    void rejectsLoopVariableNamedLikeAWage() {
+        assertSingleProblem("""
+                wages:
+                  - { name: ATTENDANCE, period: DAY, expr: 'attendance' }
+                  - { name: DAILY_OT, period: DAY, expr: 'ATTENDANCE' }
+                  - name: LONG_WEEK
+                    period: WEEK
+                    expr: 'DAILY_OT.exists(ATTENDANCE, ATTENDANCE > duration("1h")) ? sum(DAILY_OT) : duration("0s")'
+                """, "LONG_WEEK.expr: loop variable 'ATTENDANCE' has the same name as a rule");
+    }
+
+    @Test
+    void loopVariablesAreNotDependencies() throws Exception {
+        var rules = WageRules.parse("""
+                wages:
+                  - { name: DAILY_OT, period: DAY, expr: 'attendance' }
+                  - name: LONG_WEEK
+                    period: WEEK
+                    expr: 'DAILY_OT.exists(d, d > duration("1h")) ? sum(DAILY_OT) : duration("0s")'
+                """, Format.YAML);
+        assertEquals(java.util.Set.of("DAILY_OT"), rules.rules().get(1).dependencies());
+    }
+
+    @Test
     void rejectsEmptyFiles() {
         assertSingleProblem("wages: []", "defines no wages");
     }

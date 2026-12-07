@@ -3,6 +3,8 @@ package timeeval.rules;
 import dev.cel.bundle.Cel;
 import dev.cel.common.CelAbstractSyntaxTree;
 import dev.cel.common.CelValidationResult;
+import dev.cel.common.ast.CelExpr;
+import dev.cel.common.navigation.CelNavigableAst;
 import dev.cel.common.types.CelType;
 import dev.cel.common.types.SimpleType;
 import dev.cel.runtime.CelEvaluationException;
@@ -17,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Turns rule definitions into an ordered, fully checked {@link CompiledRuleSet}.
@@ -109,7 +112,15 @@ public final class RuleSetCompiler {
                         + " but evaluates to " + typeName(ast.getResultType()));
                 return Optional.empty();
             }
-            // References also include comprehension variables, so keep only names of other rules.
+            // A loop variable named like a rule would hide that rule inside the loop, and would be
+            // indistinguishable from a reference to it below, creating a false dependency.
+            List<String> clashes = loopVariables(ast).filter(rules::containsKey).distinct().toList();
+            if (!clashes.isEmpty()) {
+                clashes.forEach(name -> problems.add(def.name() + "." + field + ": loop variable '" + name
+                        + "' has the same name as a rule; use a different name, e.g. d"));
+                return Optional.empty();
+            }
+            // References also include loop variables, so keep only names of other rules.
             ast.getReferenceMap().values().stream()
                     .filter(ref -> ref.value().isEmpty() && ref.overloadIds().isEmpty())
                     .map(ref -> ref.name())
@@ -120,6 +131,15 @@ public final class RuleSetCompiler {
             problems.add(def.name() + "." + field + ": " + e.getMessage());
             return Optional.empty();
         }
+    }
+
+    /** Variables introduced by macros such as {@code list.exists(d, ...)}; CEL's internal accumulator is excluded. */
+    private static Stream<String> loopVariables(CelAbstractSyntaxTree ast) {
+        return CelNavigableAst.fromAst(ast).getRoot().allNodes()
+                .filter(node -> node.getKind() == CelExpr.ExprKind.Kind.COMPREHENSION)
+                .map(node -> node.expr().comprehension())
+                .flatMap(c -> Stream.of(c.iterVar(), c.iterVar2()))
+                .filter(name -> name != null && !name.isEmpty());
     }
 
     /** CEL names some types after their protobuf representation; show what rule authors write. */

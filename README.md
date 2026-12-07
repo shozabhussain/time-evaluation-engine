@@ -26,7 +26,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (94 tests)
+./mvnw test                       # run the test suite (96 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -118,6 +118,7 @@ The engine rejects the rules file, listing every problem, for:
 - references to unknown wages
 - references the period can't see, with a hint
 - cycles (`A → B → A`)
+- a loop variable named like a wage (e.g. `DAILY_OT.exists(ATTENDANCE, ...)`), which would hide that wage inside the loop
 - invalid names or periods
 - duplicate names
 

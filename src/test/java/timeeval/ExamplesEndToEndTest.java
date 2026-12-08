@@ -168,18 +168,6 @@ class ExamplesEndToEndTest {
     }
 
     @Test
-    void cliCsvHasOneSectionPerPeriodInMinutes() {
-        String[] r = cli("--csv");
-        assertEquals("0", r[0], r[2]);
-        List<String> lines = r[1].lines().toList();
-        assertEquals("date,ATTENDANCE,DAILY_OT,OUTSIDE_WINDOW,HOLIDAY_WORK,SUNDAY_WORK", lines.get(0));
-        assertEquals("2026-12-07,600,120,90,0,0", lines.get(1));
-        assertTrue(lines.contains("week,start,end,partial,WEEKLY_OT,DAILY_OT_TOTAL"));
-        assertTrue(lines.contains("2026-W51,2026-12-14,2026-12-20,false,240,120"));
-        assertTrue(lines.contains("2026-12,2026-12-01,2026-12-31,true,5280,360"));
-    }
-
-    @Test
     void onlyYamlFilesAreAccepted() {
         var err = new ByteArrayOutputStream();
         int code = Main.run(new String[] {"--rules", "examples/rules-all.json", "--input", "examples/input-basic.yaml"},
@@ -190,7 +178,7 @@ class ExamplesEndToEndTest {
 
     @Test
     void cliRejectsBadOutputOptions() {
-        for (String removed : List.of("--json", "--long", "--columns", "--show-zeros")) {
+        for (String removed : List.of("--csv", "--json", "--long", "--columns", "--show-zeros")) {
             assertEquals("2", cli(removed)[0], removed + " no longer exists");
         }
     }

@@ -12,7 +12,6 @@ import timeeval.time.InputValidationException;
  * Command-line entry point.
  * <pre>
  * java -jar time-evaluation-engine.jar --rules rules.yaml --input input.yaml
- *     [--csv]
  * </pre>
  * Exit codes: 0 success, 1 invalid rules or input, 2 wrong usage.
  */
@@ -20,11 +19,8 @@ public final class Main {
 
     static final String USAGE = """
             usage: time-evaluation-engine --rules <rules.yaml> --input <input.yaml>
-                                          [--csv]
               --rules       wage rule configuration
               --input       daily information and attendance intervals
-              (default)     one table per period (DAY, WEEK, MONTH), one column per wage
-              --csv         the per-period tables as CSV, values in minutes
             """;
 
     private Main() {
@@ -37,13 +33,11 @@ public final class Main {
     static int run(String[] args, PrintStream out, PrintStream err) {
         Path rules = null;
         Path input = null;
-        boolean csv = false;
         // Minimal hand-written argument parsing: a handful of options are not worth a library.
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--rules" -> rules = i + 1 < args.length ? Path.of(args[++i]) : null;
                 case "--input" -> input = i + 1 < args.length ? Path.of(args[++i]) : null;
-                case "--csv" -> csv = true;
                 case "-h", "--help" -> {
                     out.print(USAGE);
                     return 0;
@@ -67,7 +61,7 @@ public final class Main {
             // Wage columns: every reported wage, in rule-file order.
             List<String> wageOrder = engine.wageNames();
             var results = engine.evaluate(input);
-            out.print(csv ? ResultFormatter.csv(results, wageOrder) : ResultFormatter.wide(results, wageOrder));
+            out.print(ResultFormatter.table(results, wageOrder));
             return 0;
         } catch (RuleConfigException e) {
             err.println("error in " + rules + ": " + e.getMessage());

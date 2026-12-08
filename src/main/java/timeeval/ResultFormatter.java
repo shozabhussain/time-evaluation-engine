@@ -12,12 +12,8 @@ import timeeval.time.model.PeriodKey;
 import timeeval.time.model.WageResult;
 
 /**
- * Renders wage results. The engine's results are always the same list of (period, wage, value); both formats
- * lay them out as one table per period, one row per date/week/month and one column per wage:
- * <ul>
- *   <li>{@link #wide}: aligned text for people (the default)</li>
- *   <li>{@link #csv}: CSV for spreadsheets, values in minutes ({@code --csv})</li>
- * </ul>
+ * Renders wage results as text: one table per period (DAY, WEEK, MONTH), one row per date/week/month and one
+ * column per wage. DAY, WEEK and MONTH wages can't share one grid, so each period gets its own table.
  */
 public final class ResultFormatter {
 
@@ -25,11 +21,10 @@ public final class ResultFormatter {
     }
 
     /**
-     * Wide layout: one table per period (DAY, WEEK, MONTH), one row per date/week/month, one column per wage.
-     * Wage columns follow {@code wageOrder} (the rule file's order). Zero values are
+     * The tables, separated by a blank line. Wage columns follow {@code wageOrder} (the rule file's order). Zero values are
      * written {@code 0h}, like any other value, and every date gets a row, so no date goes missing.
      */
-    public static String wide(List<WageResult> results, List<String> wageOrder) {
+    public static String table(List<WageResult> results, List<String> wageOrder) {
         StringBuilder out = new StringBuilder();
         for (Section section : sections(results, wageOrder)) {
             List<String[]> rows = new ArrayList<>();
@@ -56,35 +51,6 @@ public final class ResultFormatter {
         }
         if (out.isEmpty()) {
             out.append("(no wages to show)").append(System.lineSeparator());
-        }
-        return out.toString();
-    }
-
-    /**
-     * CSV in the wide layout, for spreadsheets: one section per period, each with its own header line, separated by
-     * a blank line. Values are whole minutes (so a spreadsheet can calculate with them), zeros included.
-     */
-    public static String csv(List<WageResult> results, List<String> wageOrder) {
-        StringBuilder out = new StringBuilder();
-        for (Section section : sections(results, wageOrder)) {
-            if (!out.isEmpty()) {
-                out.append("\n");
-            }
-            boolean daily = section.period() == Period.DAY;
-            List<String> header = new ArrayList<>(daily ? List.of("date")
-                    : List.of(section.period().name().toLowerCase(java.util.Locale.ROOT), "start", "end", "partial"));
-            header.addAll(section.wages());
-            out.append(String.join(",", header)).append("\n");
-            for (PeriodKey key : section.keys()) {
-                List<String> cells = new ArrayList<>(daily ? List.of(key.label())
-                        : List.of(key.label(), key.start().toString(), key.end().toString(),
-                                String.valueOf(section.partial().get(key))));
-                for (String wage : section.wages()) {
-                    Duration value = section.values().get(key).get(wage);
-                    cells.add(value == null ? "" : String.valueOf(value.toMinutes()));
-                }
-                out.append(String.join(",", cells)).append("\n");
-            }
         }
         return out.toString();
     }

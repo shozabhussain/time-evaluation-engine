@@ -27,8 +27,8 @@ public final class TimeEvaluator {
 
     public static List<WageResult> evaluate(CompiledRuleSet rules, List<Day> days) throws RuleEvaluationException {
         List<WageResult> results = new ArrayList<>();
-        // inPeriod keeps the dependency order computed at load time, so each rule runs after those it uses.
-        List<CompiledRule> dayRules = rules.inPeriod(Period.DAY);
+        // inScope keeps the dependency order computed at load time, so each rule runs after those it uses.
+        List<CompiledRule> dayRules = rules.inScope(Period.DAY.name());
 
         // ---- DAY pass: evaluate every DAY rule for every date. ----
         // dayValues keeps each day's results (including hidden wages) for the WEEK/MONTH passes.
@@ -45,7 +45,7 @@ public final class TimeEvaluator {
             vars.put("holiday", day.holiday());
             Map<String, Duration> values = new HashMap<>();
             for (CompiledRule rule : dayRules) {
-                Duration value = rule.evaluate(vars);
+                Duration value = asDuration(rule, rule.evaluate(vars));
                 // ... then each result, so the rules after this one can refer to it by name.
                 vars.put(rule.name(), value);
                 values.put(rule.name(), value);
@@ -58,7 +58,7 @@ public final class TimeEvaluator {
 
         // ---- WEEK and MONTH passes: same idea, once per week or month. ----
         for (Period period : List.of(Period.WEEK, Period.MONTH)) {
-            List<CompiledRule> periodRules = rules.inPeriod(period);
+            List<CompiledRule> periodRules = rules.inScope(period.name());
             if (periodRules.isEmpty()) {
                 continue;
             }
@@ -85,7 +85,7 @@ public final class TimeEvaluator {
                     vars.put(dayRule.name(), groupDays.stream().map(d -> dayValues.get(d).get(dayRule.name())).toList());
                 }
                 for (CompiledRule rule : periodRules) {
-                    Duration value = rule.evaluate(vars);
+                    Duration value = asDuration(rule, rule.evaluate(vars));
                     vars.put(rule.name(), value);
                     if (rule.definition().output()) {
                         results.add(new WageResult(key, rule.name(), value, partial));
@@ -94,5 +94,14 @@ public final class TimeEvaluator {
             }
         }
         return results;
+    }
+
+    /** Load-time type checking guarantees a duration; this is a safety net with a clear message. */
+    private static Duration asDuration(CompiledRule rule, Object value) throws RuleEvaluationException {
+        if (value instanceof Duration d) {
+            return d;
+        }
+        throw new RuleEvaluationException(rule.name(),
+                new IllegalStateException("expected a duration but got " + value));
     }
 }

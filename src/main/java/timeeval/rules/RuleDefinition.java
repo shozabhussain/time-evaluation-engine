@@ -1,15 +1,13 @@
 package timeeval.rules;
 
-import timeeval.time.model.Period;
-
 /**
- * One wage rule, as written in the rule file.
+ * One configured rule, as written by a user.
  *
  * @param name   unique name in UPPER_SNAKE_CASE; other rules refer to it by this name
- * @param period DAY, WEEK or MONTH: how often the wage is computed
- * @param when   optional CEL condition; when it is false the wage is zero
- * @param expr   CEL expression computing the value, a duration
+ * @param scope  where the rule is evaluated, as understood by the domain (e.g. DAY, WEEK, MONTH)
+ * @param when   optional CEL condition; when it is false the rule yields the scope's zero value
+ * @param expr   CEL expression computing the value
  * @param output whether the value is reported, or only used by other rules
  */
-public record RuleDefinition(String name, Period period, String when, String expr, boolean output) {
+public record RuleDefinition(String name, String scope, String when, String expr, boolean output) {
 }

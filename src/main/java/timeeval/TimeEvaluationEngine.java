@@ -5,9 +5,9 @@ import java.nio.file.Path;
 import java.util.List;
 import timeeval.rules.CompiledRuleSet;
 import timeeval.rules.RuleEvaluationException;
-import timeeval.rules.WageRules;
 import timeeval.time.InputLoader;
 import timeeval.time.TimeEvaluator;
+import timeeval.time.WageRules;
 import timeeval.time.model.Day;
 import timeeval.time.model.WageResult;
 

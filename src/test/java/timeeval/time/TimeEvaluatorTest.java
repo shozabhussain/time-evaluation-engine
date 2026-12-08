@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import timeeval.rules.CompiledRuleSet;
-import timeeval.rules.WageRules;
 import timeeval.time.model.Day;
 import timeeval.time.model.Period;
 import timeeval.time.model.TimeRange;

@@ -1,14 +1,19 @@
-package timeeval.rules;
+package timeeval.time;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import timeeval.rules.CompiledRuleSet;
+import timeeval.rules.RuleConfigException;
+import timeeval.rules.RuleDefinition;
+import timeeval.rules.RuleSetCompiler;
+import timeeval.rules.YamlFiles;
 import timeeval.time.model.Period;
 
 /**
- * Loads a wage rule file and compiles it against the {@link RuleEnvironment}.
+ * Loads a wage rule file and compiles it against the {@link TimeRuleEnvironment}.
  * <pre>
  * wages:
  *   - name: DAILY_OT
@@ -44,8 +49,8 @@ public final class WageRules {
     }
 
     /**
-     * Converts the file's wage entries into {@link RuleDefinition}s and compiles them against a
-     * {@link RuleEnvironment} built for these wages.
+     * Converts the file's wage entries into the generic core's {@link RuleDefinition}s (a wage's period becomes the
+     * rule's scope) and compiles them against a {@link TimeRuleEnvironment} built for these wages.
      */
     public static CompiledRuleSet compile(RulesFile file) {
         if (file == null || file.wages() == null || file.wages().isEmpty()) {
@@ -60,7 +65,7 @@ public final class WageRules {
                         + ": period must be DAY, WEEK or MONTH but was '" + entry.period() + "'");
                 continue;
             }
-            definitions.add(new RuleDefinition(entry.name(), Period.valueOf(period), entry.when(), entry.expr(),
+            definitions.add(new RuleDefinition(entry.name(), period, entry.when(), entry.expr(),
                     entry.output() == null || entry.output()));
         }
         // Compile even if some periods were invalid, so that all problems are reported in one go.
@@ -68,7 +73,7 @@ public final class WageRules {
         try {
             rules = RuleSetCompiler.compile(definitions,
                     file.exclusive() == null ? List.of() : file.exclusive(),
-                    new RuleEnvironment(definitions));
+                    new TimeRuleEnvironment(definitions));
         } catch (RuleConfigException e) {
             problems.addAll(e.problems());
         }

@@ -27,7 +27,7 @@ Rules live in a YAML file. Each wage is a [CEL](https://cel.dev) expression, the
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (95 tests)
+./mvnw test                       # run the test suite (97 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -268,13 +268,14 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 
 ```
 timeeval
-├── rules/      wage rules
-│   ├── WageRules, YamlFiles                 reading the rule file
-│   ├── RuleDefinition, RuleEnvironment      one rule; what rules can use per period (variables, sum/max/min)
+├── rules/      generic rule core: knows nothing about attendance
+│   ├── RuleDefinition, RuleEnvironment      what a domain supplies (variables, functions, types per scope)
 │   ├── RuleSetCompiler                      CEL compile + type check, dependencies, dry run, all problems at once
 │   ├── RuleGraph                            dependency ordering (Kahn) and cycle reporting
-│   └── CompiledRule(Set)                    executable rules in evaluation order
-├── time/       attendance and evaluation
+│   └── CompiledRule(Set), YamlFiles         executable rules; YAML reading
+├── time/       the time-evaluation domain
+│   ├── TimeRuleEnvironment                  DAY/WEEK/MONTH vocabulary, sum/max/min
+│   ├── WageRules                            wage rule files
 │   ├── InputLoader                          validated input (per date, or a weekly template)
 │   ├── TimeEvaluator                        the DAY → WEEK → MONTH passes
 │   ├── TimeMath, DurationFormat             interval totals and clipping to a window; 8h30m text
@@ -283,10 +284,12 @@ timeeval
 └── Main, ResultFormatter                    CLI and table output
 ```
 
-**Rules are configuration; the engine is the vocabulary.**
-1. `rules/` decides what a rule may say: the variables and functions of each period, and the load-time checks.
-2. `time/` turns attendance into those variables and runs the rules day by day, then per week and month.
-3. The **rules** themselves live in YAML. A new wage, threshold or combination is a new entry, not new code.
+**Three layers.**
+1. The **rule core** (`rules/`) is generic. It compiles, checks and orders named CEL rules in scopes.
+2. The **domain** (`time/`) defines the vocabulary: which variables and functions exist in each period, and how periods are evaluated.
+3. **Rules** are configuration. A new wage, threshold or combination is a new entry, not new code.
+
+`RuleCoreReuseTest` drives the same core with an unrelated SLA-ticket domain, with no change to `rules/`.
 
 **Why CEL instead of a hand-written expression language.**
 - It is typed and checked before evaluation, so mistakes surface when the file loads.
@@ -319,15 +322,15 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
   ```
   A negative value counts as non-zero.
 - **WEEK wages are not visible in MONTH rules.** Weeks cross month boundaries, so a weekly value has no single correct month. Monthly totals are built from DAY wages, which always belong to exactly one month. Attributing weekly values by week start or by day share would be possible, but would hide a business decision inside the engine.
-- **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage.
+- **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage. The generic core supports a different result type per scope, if another domain needs one.
 - **The dry run only follows one path.** It uses one set of sample values, so a mistake in a branch they don't reach, such as `holiday ? duration("8x") : duration("0s")`, is only found when a holiday is evaluated. It is then reported with the rule's name. Evaluating every literal call in every branch would close this gap, at the cost of a more complex compiler.
-- **One domain.** The rule machinery is written for wages: periods, durations and this vocabulary. Separating a generic rule core from the time domain would let it serve other domains, but adds an abstraction this assignment doesn't need.
 
 ## Not done / possible extensions
 - **Intervals across midnight** (one 22:00–06:00 shift spanning two dates). Today such a shift is two intervals on two dates.
 - **Multiple employees.** The model would gain an employee id, and evaluation would group by it.
 - **Attributing weekly wages to months**, if the business defines a rule for it.
-- **More built-in functions**, each a declaration plus a Java binding in `RuleEnvironment`: attendance within a time range (night work), multiplying a duration by a number (premiums).
+- **A field schema in configuration**, so that simple domains could declare their input fields in YAML and need no Java at all. Today, a new domain implements `RuleEnvironment` (see `RuleCoreReuseTest`).
+- **More built-in functions**, each a declaration plus a Java binding in `TimeRuleEnvironment`: attendance within a time range (night work), multiplying a duration by a number (premiums).
 - A REST API or GUI. The library facade makes either a thin layer.
 - Rounding rules (e.g. to 15 minutes), and break deductions as built-in functions.
 - **JSON files and more output formats**, left out to keep the CLI small: JSON rules and input (Jackson reads JSON as readily as YAML, so this is a small change), JSON or CSV output for other programs and spreadsheets, choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. Programs can already use the library facade (`TimeEvaluationEngine.evaluate`) and get the results as Java objects.

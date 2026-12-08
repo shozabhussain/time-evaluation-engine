@@ -5,13 +5,14 @@
  *
  * <p>Packages:
  * <ul>
- *   <li>{@code timeeval.rules}: wage rules. Reads the rule file, defines what rules can use in each period, and
- *       compiles, checks and orders the rules.</li>
- *   <li>{@code timeeval.time}: attendance input, interval maths and the DAY/WEEK/MONTH evaluation passes.</li>
+ *   <li>{@code timeeval.rules}: generic rule core. Compiles, checks and orders named CEL rules. Knows nothing
+ *       about attendance and could serve another domain.</li>
+ *   <li>{@code timeeval.time}: the time-evaluation domain. Its vocabulary for rules, input loading, interval
+ *       maths and the DAY/WEEK/MONTH evaluation passes.</li>
  *   <li>{@code timeeval.time.model}: plain data types (days, time ranges, periods, results).</li>
  * </ul>
  *
- * <p>Flow: rules file → {@link timeeval.rules.WageRules} → {@link timeeval.rules.RuleSetCompiler} (checked, ordered
+ * <p>Flow: rules file → {@link timeeval.time.WageRules} → {@link timeeval.rules.RuleSetCompiler} (checked, ordered
  * rules) ; input file → {@link timeeval.time.InputLoader} (validated days) ; both → {@link timeeval.time.TimeEvaluator}
  * → wage results → {@link timeeval.ResultFormatter}.
  */

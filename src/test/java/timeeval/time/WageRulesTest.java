@@ -1,4 +1,4 @@
-package timeeval.rules;
+package timeeval.time;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import timeeval.rules.CompiledRule;
+import timeeval.rules.RuleConfigException;
 
 /** Load-time checks of wage rule files. */
 class WageRulesTest {

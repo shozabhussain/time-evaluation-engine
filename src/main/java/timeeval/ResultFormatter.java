@@ -32,10 +32,10 @@ public final class ResultFormatter {
 
     /**
      * Wide layout: one table per period (DAY, WEEK, MONTH), one row per date/week/month, one column per wage.
-     * Wage columns follow {@code wageOrder} (the rule file's order, or the user's --columns). Zero values show as
-     * {@code -} unless {@code showZeros}. Rows where every wage is zero are still shown, so no date goes missing.
+     * Wage columns follow {@code wageOrder} (the rule file's order, or the user's --columns). Zero values are
+     * written {@code 0h}, like any other value, and every date gets a row, so no date goes missing.
      */
-    public static String wide(List<WageResult> results, List<String> wageOrder, boolean showZeros) {
+    public static String wide(List<WageResult> results, List<String> wageOrder) {
         StringBuilder out = new StringBuilder();
         for (Section section : sections(results, wageOrder)) {
             List<String[]> rows = new ArrayList<>();
@@ -51,7 +51,7 @@ public final class ResultFormatter {
                 row[0] = key.label() + (section.partial().get(key) ? " (partial)" : "");
                 for (int i = 0; i < section.wages().size(); i++) {
                     Duration value = section.values().get(key).get(section.wages().get(i));
-                    row[i + 1] = value == null || (value.isZero() && !showZeros) ? "-" : DurationFormat.format(value);
+                    row[i + 1] = DurationFormat.format(value);
                 }
                 rows.add(row);
             }
@@ -143,16 +143,12 @@ public final class ResultFormatter {
     }
 
     /**
-     * Long layout: one row per wage per period, sorted by period and date; zero values are left out unless
-     * {@code showZeros}.
+     * Long layout: one row per wage per period, sorted by period and date, zeros included.
      */
-    public static String table(List<WageResult> results, boolean showZeros) {
+    public static String table(List<WageResult> results) {
         List<String[]> rows = new ArrayList<>();
         rows.add(new String[] {"PERIOD", "KEY", "WAGE", "VALUE"});
         for (WageResult r : sorted(results)) {
-            if (!showZeros && r.value().isZero()) {
-                continue;
-            }
             rows.add(new String[] {
                     r.period().period().name(),
                     r.period().label() + (r.partial() ? " (partial)" : ""),
@@ -172,7 +168,7 @@ public final class ResultFormatter {
                     + widths[3] + "s%n", (Object[]) row));
         }
         if (rows.size() == 1) {
-            out.append("(no non-zero wages; use --show-zeros to list them all)").append(System.lineSeparator());
+            out.append("(no wages to show)").append(System.lineSeparator());
         }
         return out.toString();
     }

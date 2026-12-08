@@ -42,9 +42,8 @@ java -jar target/time-evaluation-engine.jar \
 | *(none)* | one table per period, one column per wage (see [Output](#output)) |
 | `--long` | one row per wage per period instead |
 | `--csv` | the per-period tables as CSV, values in minutes |
-| `--json` | JSON, one object per wage per period (always includes zero values) |
+| `--json` | JSON, one object per wage per period |
 | `--columns A,B,...` | only these wages, in this order (table and `--csv`) |
-| `--show-zeros` | write zeros as `0h` instead of `-` (table), or list zero rows (`--long`) |
 
 Exit codes are `0` for success, `1` for invalid rules or input (every problem is listed), and `2` for wrong usage.
 
@@ -115,21 +114,21 @@ attendance:
 
 ## Output
 
-The engine always produces the same results: one value per wage per period (each day for DAY wages, each Monday–Sunday week for WEEK wages, each calendar month for MONTH wages). The output options only lay them out differently. Wages marked `output: false` never appear.
+The engine always produces the same results: one value per wage per period (each day for DAY wages, each Monday–Sunday week for WEEK wages, each calendar month for MONTH wages). The output options only lay them out differently, and zeros are always shown. Wages marked `output: false` never appear.
 
 **Table (default)**, for people to read: one table per period, one row per date, week or month, one column per wage. DAY, WEEK and MONTH wages can't share one grid (there is no "WEEKLY_OT on 2026-12-09"), so each period gets its own table. Scenario 5:
 
 ```
 DAY         ATTENDANCE  DAILY_OT  OUTSIDE_WINDOW  HOLIDAY_WORK  SUNDAY_WORK
-2026-12-07         10h        2h           1h30m             -            -
-2026-12-08         10h        2h           1h30m             -            -
-2026-12-09          8h         -               -             -            -
+2026-12-07         10h        2h           1h30m            0h           0h
+2026-12-08         10h        2h           1h30m            0h           0h
+2026-12-09          8h        0h              0h            0h           0h
 ...
-2026-12-19          4h         -              4h             -            -
-2026-12-20           -         -               -             -            -
+2026-12-19          4h        0h              4h            0h           0h
+2026-12-20          0h        0h              0h            0h           0h
 
 WEEK      WEEKLY_OT  DAILY_OT_TOTAL
-2026-W50          -              4h
+2026-W50         0h              4h
 2026-W51         4h              2h
 
 MONTH              MONTHLY_ATTENDANCE  MONTHLY_DAILY_OT
@@ -137,7 +136,7 @@ MONTH              MONTHLY_ATTENDANCE  MONTHLY_DAILY_OT
 ```
 
 - Durations are written as hours and minutes: `9h`, `1h30m`, `45m`, and `-2h` for a negative value.
-- **`-` means zero**, which keeps the table readable; `--show-zeros` writes `0h` instead. Every date in the input gets a row, even if all its wages are zero, so no date goes missing.
+- Zero is written `0h`, like any other value. Every date in the input gets a row, even if all its wages are zero, so no date goes missing.
 - Columns follow the order of the wages in the rule file. `--columns ATTENDANCE,WEEKLY_OT` shows only those wages, in that order; a period with none of them is left out. An unknown or hidden name is an error that lists the available wages.
 - The first column is the date, the ISO week (`2026-W51`) or the month (`2026-12`).
 - `(partial)` means the input does not cover every day of that week or month, so its totals cover only the days present.
@@ -151,7 +150,7 @@ WEEK    2026-W51           WEEKLY_OT              4h
 MONTH   2026-12 (partial)  MONTHLY_ATTENDANCE    88h
 ```
 
-Here zero values are left out, since most rows would be `0h`; `--show-zeros` lists them all. Rows are sorted by period type, then date.
+Zero values are listed too. Rows are sorted by period type, then date.
 
 **CSV (`--csv`)**, for spreadsheets: the same per-period tables, one section each, separated by a blank line. Values are **whole minutes** so a spreadsheet can calculate with them, and zeros are written as `0`. WEEK and MONTH sections also carry the start and end dates and the partial flag:
 
@@ -204,7 +203,7 @@ month,start,end,partial,MONTHLY_ATTENDANCE,MONTHLY_DAILY_OT
 | `minutes` | the exact value as a whole number of minutes; use this in calculations |
 | `display` | the same value as written in the table |
 
-JSON **always includes zero values**, so a missing row never has to be read as "zero". `--show-zeros` has no effect with `--json`, and `--columns` is not allowed with it (programs can pick the wages they need). Only one of `--long`, `--csv` and `--json` can be given.
+JSON **always includes zero values**, so a missing row never has to be read as "zero". `--columns` is not allowed with it (programs can pick the wages they need). Only one of `--long`, `--csv` and `--json` can be given.
 
 ## Writing rules
 
@@ -318,11 +317,11 @@ DAY         ATTENDANCE  DAILY_OT
 2026-12-07         10h        2h
 2026-12-08         10h        2h
 ...
-2026-12-19          4h         -
-2026-12-20           -         -
+2026-12-19          4h        0h
+2026-12-20          0h        0h
 
 WEEK      WEEKLY_OT  DAILY_OT_TOTAL
-2026-W50          -              4h      <- example A: 4h daily, 0h weekly
+2026-W50         0h              4h      <- example A: 4h daily, 0h weekly
 2026-W51         4h              2h      <- example B: 2h daily, 4h weekly
 ```
 

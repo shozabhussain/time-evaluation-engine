@@ -14,7 +14,7 @@ import timeeval.time.InputValidationException;
  * Command-line entry point.
  * <pre>
  * java -jar time-evaluation-engine.jar --rules rules.yaml --input input.yaml
- *     [--long | --csv | --json] [--columns A,B,...] [--show-zeros]
+ *     [--long | --csv | --json] [--columns A,B,...]
  * </pre>
  * Exit codes: 0 success, 1 invalid rules or input, 2 wrong usage.
  */
@@ -22,15 +22,14 @@ public final class Main {
 
     static final String USAGE = """
             usage: time-evaluation-engine --rules <rules.yaml|json> --input <input.yaml|json>
-                                          [--long | --csv | --json] [--columns A,B,...] [--show-zeros]
+                                          [--long | --csv | --json] [--columns A,B,...]
               --rules       wage rule configuration
               --input       daily information and attendance intervals
               (default)     one table per period (DAY, WEEK, MONTH), one column per wage
               --long        one row per wage per period instead
               --csv         the per-period tables as CSV, values in minutes
-              --json        JSON, one object per wage per period (always includes zero values)
+              --json        JSON, one object per wage per period
               --columns     only these wages, in this order (table and CSV)
-              --show-zeros  show zero values as 0 instead of - (wide table) or list them (--long)
             """;
 
     private Main() {
@@ -46,7 +45,6 @@ public final class Main {
         String format = "wide";
         List<String> formatFlags = new ArrayList<>();
         List<String> columns = null;
-        boolean showZeros = false;
         // Minimal hand-written argument parsing: a handful of options are not worth a library.
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -63,7 +61,6 @@ public final class Main {
                     }
                     columns = Arrays.stream(args[++i].split(",")).map(String::trim).filter(c -> !c.isEmpty()).toList();
                 }
-                case "--show-zeros" -> showZeros = true;
                 case "-h", "--help" -> {
                     out.print(USAGE);
                     return 0;
@@ -107,9 +104,9 @@ public final class Main {
             var results = engine.evaluate(input);
             out.print(switch (format) {
                 case "json" -> ResultFormatter.json(results) + System.lineSeparator();
-                case "long" -> ResultFormatter.table(results, showZeros);
+                case "long" -> ResultFormatter.table(results);
                 case "csv" -> ResultFormatter.csv(results, wageOrder);
-                default -> ResultFormatter.wide(results, wageOrder, showZeros);
+                default -> ResultFormatter.wide(results, wageOrder);
             });
             return 0;
         } catch (RuleConfigException e) {

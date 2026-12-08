@@ -20,7 +20,6 @@ import timeeval.time.model.WageResult;
  * different ways of laying them out:
  * <ul>
  *   <li>{@link #wide}: one table per period, wages as columns (the default)</li>
- *   <li>{@link #table}: the long layout, one row per wage per period ({@code --long})</li>
  *   <li>{@link #csv}: the wide layout as CSV, values in minutes ({@code --csv})</li>
  *   <li>{@link #json}: one object per wage per period ({@code --json})</li>
  * </ul>
@@ -32,7 +31,7 @@ public final class ResultFormatter {
 
     /**
      * Wide layout: one table per period (DAY, WEEK, MONTH), one row per date/week/month, one column per wage.
-     * Wage columns follow {@code wageOrder} (the rule file's order, or the user's --columns). Zero values are
+     * Wage columns follow {@code wageOrder} (the rule file's order). Zero values are
      * written {@code 0h}, like any other value, and every date gets a row, so no date goes missing.
      */
     public static String wide(List<WageResult> results, List<String> wageOrder) {
@@ -138,37 +137,6 @@ public final class ResultFormatter {
                 line.append("  ").append(String.format("%" + widths[i] + "s", row[i]));
             }
             out.append(line).append(System.lineSeparator());
-        }
-        return out.toString();
-    }
-
-    /**
-     * Long layout: one row per wage per period, sorted by period and date, zeros included.
-     */
-    public static String table(List<WageResult> results) {
-        List<String[]> rows = new ArrayList<>();
-        rows.add(new String[] {"PERIOD", "KEY", "WAGE", "VALUE"});
-        for (WageResult r : sorted(results)) {
-            rows.add(new String[] {
-                    r.period().period().name(),
-                    r.period().label() + (r.partial() ? " (partial)" : ""),
-                    r.wage(),
-                    DurationFormat.format(r.value())});
-        }
-        // Column widths = longest cell per column, so the table lines up. Values are right-aligned.
-        int[] widths = new int[4];
-        for (String[] row : rows) {
-            for (int i = 0; i < 4; i++) {
-                widths[i] = Math.max(widths[i], row[i].length());
-            }
-        }
-        StringBuilder out = new StringBuilder();
-        for (String[] row : rows) {
-            out.append(String.format("%-" + widths[0] + "s  %-" + widths[1] + "s  %-" + widths[2] + "s  %"
-                    + widths[3] + "s%n", (Object[]) row));
-        }
-        if (rows.size() == 1) {
-            out.append("(no wages to show)").append(System.lineSeparator());
         }
         return out.toString();
     }

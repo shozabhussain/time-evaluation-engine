@@ -175,25 +175,6 @@ class ExamplesEndToEndTest {
     }
 
     @Test
-    void cliLongLayout() {
-        String[] r = cli("--long");
-        assertEquals("0", r[0], r[2]);
-        assertTrue(r[1].lines().anyMatch(l -> l.matches("WEEK\\s+2026-W51\\s+WEEKLY_OT\\s+4h")), r[1]);
-        assertTrue(r[1].lines().anyMatch(l -> l.matches("WEEK\\s+2026-W50\\s+WEEKLY_OT\\s+0h")), "zeros are listed");
-    }
-
-    @Test
-    void cliColumnsPicksAndOrdersWages() {
-        String[] r = cli("--columns", "WEEKLY_OT,ATTENDANCE");
-        assertEquals("0", r[0], r[2]);
-        List<String> headers = r[1].lines().filter(l -> l.startsWith("DAY") || l.startsWith("WEEK")
-                || l.startsWith("MONTH")).toList();
-        assertEquals(2, headers.size(), "no MONTH table: none of its wages was chosen");
-        assertTrue(headers.get(0).matches("DAY\\s+ATTENDANCE"));
-        assertTrue(headers.get(1).matches("WEEK\\s+WEEKLY_OT"));
-    }
-
-    @Test
     void cliCsvHasOneSectionPerPeriodInMinutes() {
         String[] r = cli("--csv");
         assertEquals("0", r[0], r[2]);
@@ -207,13 +188,10 @@ class ExamplesEndToEndTest {
 
     @Test
     void cliRejectsBadOutputOptions() {
-        String[] unknown = cli("--columns", "ATTENDANCE,NOPE");
-        assertEquals("2", unknown[0]);
-        assertTrue(unknown[2].contains("unknown or hidden wage(s) NOPE"), unknown[2]);
-        assertEquals("2", cli("--columns", "WEEKLY_OT_RAW")[0], "hidden wages cannot be chosen");
-        assertEquals("2", cli("--csv", "--json")[0]);
-        assertEquals("2", cli("--json", "--columns", "ATTENDANCE")[0]);
-        assertEquals("2", cli("--show-zeros")[0], "the option no longer exists");
+        assertEquals("2", cli("--csv", "--json")[0], "only one output format");
+        for (String removed : List.of("--long", "--columns", "--show-zeros")) {
+            assertEquals("2", cli(removed)[0], removed + " no longer exists");
+        }
     }
 
     @Test

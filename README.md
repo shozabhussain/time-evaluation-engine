@@ -27,7 +27,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (116 tests)
+./mvnw test                       # run the test suite (114 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -40,10 +40,8 @@ java -jar target/time-evaluation-engine.jar \
 | `--rules <file>` | wage rules, `.yaml`/`.yml` or `.json` |
 | `--input <file>` | daily information and attendance, `.yaml`/`.yml` or `.json` |
 | *(none)* | one table per period, one column per wage (see [Output](#output)) |
-| `--long` | one row per wage per period instead |
 | `--csv` | the per-period tables as CSV, values in minutes |
 | `--json` | JSON, one object per wage per period |
-| `--columns A,B,...` | only these wages, in this order (table and `--csv`) |
 
 Exit codes are `0` for success, `1` for invalid rules or input (every problem is listed), and `2` for wrong usage.
 
@@ -137,20 +135,9 @@ MONTH              MONTHLY_ATTENDANCE  MONTHLY_DAILY_OT
 
 - Durations are written as hours and minutes: `9h`, `1h30m`, `45m`, and `-2h` for a negative value.
 - Zero is written `0h`, like any other value. Every date in the input gets a row, even if all its wages are zero, so no date goes missing.
-- Columns follow the order of the wages in the rule file. `--columns ATTENDANCE,WEEKLY_OT` shows only those wages, in that order; a period with none of them is left out. An unknown or hidden name is an error that lists the available wages.
+- Columns follow the order of the wages in the rule file, so the rule author decides how the table reads.
 - The first column is the date, the ISO week (`2026-W51`) or the month (`2026-12`).
 - `(partial)` means the input does not cover every day of that week or month, so its totals cover only the days present.
-
-**Long table (`--long`)**: one row per wage per period. It stays narrow however many wages there are, and suits filtering and sorting:
-
-```
-PERIOD  KEY                WAGE                VALUE
-DAY     2026-12-07         OUTSIDE_WINDOW      1h30m
-WEEK    2026-W51           WEEKLY_OT              4h
-MONTH   2026-12 (partial)  MONTHLY_ATTENDANCE    88h
-```
-
-Zero values are listed too. Rows are sorted by period type, then date.
 
 **CSV (`--csv`)**, for spreadsheets: the same per-period tables, one section each, separated by a blank line. Values are **whole minutes** so a spreadsheet can calculate with them, and zeros are written as `0`. WEEK and MONTH sections also carry the start and end dates and the partial flag:
 
@@ -203,7 +190,7 @@ month,start,end,partial,MONTHLY_ATTENDANCE,MONTHLY_DAILY_OT
 | `minutes` | the exact value as a whole number of minutes; use this in calculations |
 | `display` | the same value as written in the table |
 
-JSON **always includes zero values**, so a missing row never has to be read as "zero". `--columns` is not allowed with it (programs can pick the wages they need). Only one of `--long`, `--csv` and `--json` can be given.
+JSON **always includes zero values**, so a missing row never has to be read as "zero". Only one of `--csv` and `--json` can be given.
 
 ## Writing rules
 
@@ -311,15 +298,8 @@ error in examples/invalid/type-error.yaml: invalid rule configuration:
 Example A gives `max(0, 2h − 4h) = 0h`, with daily OT staying at 4h.
 
 ```
-$ java -jar target/time-evaluation-engine.jar --rules examples/rules-all.yaml --input examples/input-scenario5.yaml \
-       --columns ATTENDANCE,DAILY_OT,WEEKLY_OT,DAILY_OT_TOTAL
-DAY         ATTENDANCE  DAILY_OT
-2026-12-07         10h        2h
-2026-12-08         10h        2h
-...
-2026-12-19          4h        0h
-2026-12-20          0h        0h
-
+$ java -jar target/time-evaluation-engine.jar --rules examples/rules-all.yaml --input examples/input-scenario5.yaml
+...                                    (DAY table, as in the Output section)
 WEEK      WEEKLY_OT  DAILY_OT_TOTAL
 2026-W50         0h              4h      <- example A: 4h daily, 0h weekly
 2026-W51         4h              2h      <- example B: 2h daily, 4h weekly
@@ -409,3 +389,4 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 - **A field schema in configuration**, so that simple domains could declare their input fields in YAML and need no Java at all. Today, a new domain implements `RuleEnvironment` (see `RuleCoreReuseTest`).
 - A REST API or GUI. The library facade makes either a thin layer.
 - Rounding rules (e.g. to 15 minutes), and break deductions as built-in functions.
+- **More output options**, left out to keep the CLI small: choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. `--json` already gives the one-row-per-wage shape for programs.

@@ -92,37 +92,6 @@ class ExamplesEndToEndTest {
     }
 
     @Test
-    void wagesAddedByConfigurationOnly() throws Exception {
-        var basic = run("rules-extended.yaml", "input-basic.yaml");
-        assertEquals("2h", value(basic, "NIGHT_WORK", "2027-01-07"));
-        assertEquals("30m", value(basic, "NIGHT_PREMIUM", "2027-01-07"));
-        assertEquals("2h", value(basic, "NIGHT_WORK", "2027-01-08"));
-        assertEquals("4h", value(basic, "MONTHLY_NIGHT_WORK", "2027-01"));
-        assertEquals("1h", value(basic, "UNDERTIME", "2027-01-05"));
-        assertEquals("10h45m", value(basic, "LONG_DAYS_IN_WEEK", "2027-W01"));
-
-        var holidays = run("rules-extended.yaml", "input-sunday-holiday.yaml");
-        assertEquals("2h", value(holidays, "HOLIDAY_NIGHT", "2026-12-27"));
-    }
-
-    @Test
-    void holidayPayForTheFirstEightHoursSundayPayBeyond() throws Exception {
-        var results = run("rules-extended.yaml", "input-sunday-holiday.yaml");
-        // Ordinary Sunday: all Sunday pay
-        assertEquals("3h", value(results, "SUNDAY_WORK", "2026-12-20"));
-        assertEquals("0h", value(results, "HOLIDAY_WORK", "2026-12-20"));
-        // Sunday holiday of 4h: within the 8h of holiday pay
-        assertEquals("4h", value(results, "HOLIDAY_WORK", "2026-12-27"));
-        assertEquals("0h", value(results, "SUNDAY_WORK", "2026-12-27"));
-        // Weekday holiday of 9h: 8h holiday pay; the extra hour is neither
-        assertEquals("8h", value(results, "HOLIDAY_WORK", "2027-12-24"));
-        assertEquals("0h", value(results, "SUNDAY_WORK", "2027-12-24"));
-        // Sunday holiday of 10h: split, nothing counted twice or lost
-        assertEquals("8h", value(results, "HOLIDAY_WORK", "2027-12-26"));
-        assertEquals("2h", value(results, "SUNDAY_WORK", "2027-12-26"));
-    }
-
-    @Test
     void scenario4StillPaysOnlyTheHolidayWageOnTheNewDays() throws Exception {
         var results = run("rules-all.yaml", "input-sunday-holiday.yaml");
         assertEquals("10h", value(results, "HOLIDAY_WORK", "2027-12-26"));

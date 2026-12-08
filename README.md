@@ -27,7 +27,7 @@ Rules live in a YAML file. Each wage is a [CEL](https://cel.dev) expression, the
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (110 tests)
+./mvnw test                       # run the test suite (95 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -162,7 +162,7 @@ exclusive:
 
 Groups can be any length, e.g. `[CHRISTMAS_WORK, HOLIDAY_WORK, SUNDAY_WORK]`.
 
-For each day (or week, or month), the first wage in the group with a non-zero value keeps it, and the rest become 0. Rules that refer to a lower-priority wage see the value **after** precedence is applied. For example, a `SUNDAY_PREMIUM: SUNDAY_WORK * 0.5` is 0 on a holiday Sunday.
+For each day (or week, or month), the first wage in the group with a non-zero value keeps it, and the rest become 0. Rules that refer to a lower-priority wage see the value **after** precedence is applied. For example, a `SUNDAY_EXTRA: max(duration("0s"), SUNDAY_WORK - duration("1h"))` is 0 on a holiday Sunday.
 
 The engine checks groups when it loads the file:
 - every member exists
@@ -189,8 +189,6 @@ Without groups, the same result can be written by hand: `when: 'weekday == "SUN"
 | `+`, `-`, `<`, `>`, `==`, `&&`, `\|\|`, `!`, `in`, `? :` | standard CEL |
 | `sum(LIST)` | total of a list of durations, e.g. `sum(DAILY_OT)` in a WEEK rule |
 | `max(a, b)`, `min(a, b)` | larger or smaller of two durations, e.g. `max(duration("0s"), x)` to clamp at zero |
-| `d * 1.5`, `d * 2` | scale a duration, rounded to whole minutes |
-| `attendance_between("22:00", "06:00")` | DAY only: attendance within a time range of that day; a range whose start is after its end wraps midnight (22:00–24:00 plus 00:00–06:00) |
 | `LIST.exists(d, d > duration("10h"))`, `.all`, `.filter`, `.size()` | standard CEL list macros |
 
 ### Checked when loading, before any data is read
@@ -200,13 +198,10 @@ The engine rejects the rules file, listing every problem, for:
 - references to unknown wages
 - references the period can't see, with a hint
 - cycles (`A → B → A`)
-- a loop variable named like a wage (e.g. `DAILY_OT.exists(ATTENDANCE, ...)`), which would hide that wage inside the loop
 - invalid names or periods
 - duplicate names
 
-Some mistakes are invisible to type checking and only show up when an expression runs, such as `duration("8x")` or `attendance_between("22:00", "6am")`. Two further checks catch them at load time:
-- **Literal calls.** Every function call whose arguments are all literals is evaluated on its own, **in every branch**, so `holiday ? duration("8x") : ...` is caught even though the dry run's sample day is not a holiday.
-- **Dry run.** Each whole rule is run once against sample values, which catches the rest of the evaluated path.
+Some mistakes are invisible to type checking and only show up when an expression runs, such as `duration("8x")`: the type checker only sees that `duration` receives a string. To catch them at load time, each rule is **dry-run** once against sample values (all durations zero, a Monday, not a holiday). This covers the branches those sample values reach; see Trade-offs.
 
 See `examples/invalid/` for each case:
 
@@ -260,7 +255,7 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 | 4 | Sunday vs. holiday work; holiday wins | `HOLIDAY_WORK when: holiday`, `SUNDAY_WORK when: weekday == "SUN"`, `exclusive: [[HOLIDAY_WORK, SUNDAY_WORK]]` |
 | 5 | Weekly overtime reduced by daily overtime | `WEEKLY_OT_RAW` (hidden), then `max(duration("0s"), WEEKLY_OT_RAW - sum(DAILY_OT))` |
 
-[`examples/rules-extended.yaml`](examples/rules-extended.yaml) adds wages **by configuration only**: night work, a 25% night premium, holiday night work, Saturday work, undertime, hours on long days, and a split of one day's hours between two wages (holiday pay for the first 8h, Sunday pay beyond that). They are deliberately listed out of dependency order.
+[`examples/rules-expected-ot.yaml`](examples/rules-expected-ot.yaml) is a second rule set: overtime measured against each day's `expected` duration, plus monthly totals.
 
 | Example input | Shows |
 |---|---|
@@ -273,35 +268,33 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 
 ```
 timeeval
-├── rules/      generic rule core: knows nothing about attendance
-│   ├── RuleDefinition, RuleEnvironment      what a domain supplies (variables, functions, types per scope)
-│   ├── RuleSetCompiler                      CEL compile + type check, dependencies, literal checks, dry run, all problems at once
+├── rules/      wage rules
+│   ├── WageRules, YamlFiles                 reading the rule file
+│   ├── RuleDefinition, RuleEnvironment      one rule; what rules can use per period (variables, sum/max/min)
+│   ├── RuleSetCompiler                      CEL compile + type check, dependencies, dry run, all problems at once
 │   ├── RuleGraph                            dependency ordering (Kahn) and cycle reporting
-│   └── CompiledRule(Set), YamlFiles         executable rules; YAML reading
-├── time/       the time-evaluation domain
-│   ├── TimeRuleEnvironment                  DAY/WEEK/MONTH vocabulary, sum/max/min/*, attendance_between
+│   └── CompiledRule(Set)                    executable rules in evaluation order
+├── time/       attendance and evaluation
+│   ├── InputLoader                          validated input (per date, or a weekly template)
 │   ├── TimeEvaluator                        the DAY → WEEK → MONTH passes
-│   ├── TimeMath                             interval totals and clipping to a window or range
-│   ├── InputLoader, WageRules               validated input; wage rule files
+│   ├── TimeMath, DurationFormat             interval totals and clipping to a window; 8h30m text
 │   └── model/                               Day, TimeRange, Period, PeriodKey, WageResult
 ├── TimeEvaluationEngine                     library facade
 └── Main, ResultFormatter                    CLI and table output
 ```
 
-**Three layers.**
-1. The **rule core** (`rules/`) is generic. It compiles, checks and orders named CEL rules in scopes.
-2. The **domain** (`time/`) defines the vocabulary: which variables and functions exist in each period, and how periods are evaluated.
-3. **Rules** are configuration.
-
-`RuleCoreReuseTest` drives the same core with an unrelated SLA-ticket domain, with no change to `rules/`.
+**Rules are configuration; the engine is the vocabulary.**
+1. `rules/` decides what a rule may say: the variables and functions of each period, and the load-time checks.
+2. `time/` turns attendance into those variables and runs the rules day by day, then per week and month.
+3. The **rules** themselves live in YAML. A new wage, threshold or combination is a new entry, not new code.
 
 **Why CEL instead of a hand-written expression language.**
 - It is typed and checked before evaluation, so mistakes surface when the file loads.
 - It is sandboxed: rules cannot run arbitrary code or loop forever.
 - It is standardized and maintained, with Go, C++ and JS implementations.
-- It can be extended with custom functions and operator overloads.
+- It can be extended with custom functions (here `sum`, `max` and `min` for durations).
 
-A small CEL test (`CelSpikeTest`) confirmed every CEL feature the engine relies on before the rest was built on it. Alternatives considered:
+Alternatives considered:
 - **JEXL:** untyped, so errors would only appear at runtime.
 - **SpEL/MVEL:** they can call arbitrary Java methods, which is hard to sandbox.
 - **Drools:** a heavy rules engine with salience-based ordering, a poor fit for period aggregation.
@@ -316,20 +309,25 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 - Periods are evaluated over the days present in the input. A week or month that isn't fully covered is still evaluated, but flagged `partial`.
 - A day without an expected window has **all** its attendance outside the window. On such days, inside-window attendance is 0.
 - Wage values may be negative if a rule allows it (for example a monthly balance). Rules clamp with `max(duration("0s"), …)` where needed.
-- Scaling (`d * 1.5`) rounds to the nearest whole minute.
 
 ## Trade-offs
 - **CEL syntax.** CEL is more verbose than a custom language: `duration("8h")` rather than `8h`, and `&&`/`!` rather than `and`/`not`. In exchange, users get a documented standard, and we maintain no parser. CEL also pulls in protobuf and Guava, so the runnable jar is about 10 MB.
-- **Exclusivity is "first non-zero wins", per period.** Groups decide which wage is paid; they don't split time between wages. If a business rule needs part of a day as one wage and the rest as another (e.g. holiday hours up to 8h, Sunday hours beyond), that is written as expressions, not as a group: see `HOLIDAY_WORK` and `SUNDAY_WORK` in [rules-extended.yaml](examples/rules-extended.yaml). A negative value counts as non-zero.
+- **Exclusivity is "first non-zero wins", per period.** Groups decide which wage is paid; they don't split time between wages. If a business rule needs part of a day as one wage and the rest as another (e.g. holiday hours up to 8h, Sunday hours beyond), that is written as expressions, not as a group (tested in `TimeEvaluatorTest`):
+  ```yaml
+  - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'min(attendance, duration("8h"))' }
+  - { name: SUNDAY_WORK,  period: DAY, when: 'weekday == "SUN"', expr: 'holiday ? attendance - HOLIDAY_WORK : attendance' }
+  ```
+  A negative value counts as non-zero.
 - **WEEK wages are not visible in MONTH rules.** Weeks cross month boundaries, so a weekly value has no single correct month. Monthly totals are built from DAY wages, which always belong to exactly one month. Attributing weekly values by week start or by day share would be possible, but would hide a business decision inside the engine.
-- **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage. The generic core supports a different result type per scope, if another domain needs one.
-- **Values built at runtime are not checked at load time.** Literal arguments are checked in every branch, but a duration built from a computed string (e.g. `duration(string(x) + "h")`) can only fail during evaluation. It is then reported with the rule's name.
+- **Only durations as results.** Every `expr` must produce a duration, which matches the definition of a wage.
+- **The dry run only follows one path.** It uses one set of sample values, so a mistake in a branch they don't reach, such as `holiday ? duration("8x") : duration("0s")`, is only found when a holiday is evaluated. It is then reported with the rule's name. Evaluating every literal call in every branch would close this gap, at the cost of a more complex compiler.
+- **One domain.** The rule machinery is written for wages: periods, durations and this vocabulary. Separating a generic rule core from the time domain would let it serve other domains, but adds an abstraction this assignment doesn't need.
 
 ## Not done / possible extensions
 - **Intervals across midnight** (one 22:00–06:00 shift spanning two dates). Today such a shift is two intervals on two dates.
 - **Multiple employees.** The model would gain an employee id, and evaluation would group by it.
 - **Attributing weekly wages to months**, if the business defines a rule for it.
-- **A field schema in configuration**, so that simple domains could declare their input fields in YAML and need no Java at all. Today, a new domain implements `RuleEnvironment` (see `RuleCoreReuseTest`).
+- **More built-in functions**, each a declaration plus a Java binding in `RuleEnvironment`: attendance within a time range (night work), multiplying a duration by a number (premiums).
 - A REST API or GUI. The library facade makes either a thin layer.
 - Rounding rules (e.g. to 15 minutes), and break deductions as built-in functions.
 - **JSON files and more output formats**, left out to keep the CLI small: JSON rules and input (Jackson reads JSON as readily as YAML, so this is a small change), JSON or CSV output for other programs and spreadsheets, choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. Programs can already use the library facade (`TimeEvaluationEngine.evaluate`) and get the results as Java objects.

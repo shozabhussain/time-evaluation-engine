@@ -1,4 +1,4 @@
-package timeeval.time;
+package timeeval.rules;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import org.junit.jupiter.api.Test;
-import timeeval.rules.CompiledRule;
-import timeeval.rules.RuleConfigException;
 
 /** Load-time checks of wage rule files. */
 class WageRulesTest {
@@ -115,44 +113,7 @@ class WageRulesTest {
         assertSingleProblem("""
                 wages:
                   - { name: A, period: DAY, expr: 'attendance - duration("8x")' }
-                """, "A.expr: duration(\"8x\") is invalid");
-    }
-
-    @Test
-    void dryRunCatchesMalformedTimesInFunctions() {
-        assertSingleProblem("""
-                wages:
-                  - { name: NIGHT, period: DAY, expr: 'attendance_between("22:00", "6am")' }
-                """, "NIGHT.expr: attendance_between(\"22:00\", \"6am\") is invalid: expected HH:MM but got '6am'");
-    }
-
-    @Test
-    void badLiteralInABranchTheSampleValuesSkipIsStillCaught() {
-        // The sample day is not a holiday, so a dry run alone would never evaluate the first branch.
-        assertSingleProblem("""
-                wages:
-                  - { name: PREMIUM, period: DAY, expr: 'holiday ? attendance - duration("8x") : duration("0s")' }
-                """, "PREMIUM.expr: duration(\"8x\") is invalid");
-    }
-
-    @Test
-    void badLiteralBehindShortCircuitIsStillCaught() {
-        assertSingleProblem("""
-                wages:
-                  - name: LATE_HOLIDAY
-                    period: DAY
-                    when: 'holiday && attendance_between("22:00", "25:00") > duration("0s")'
-                    expr: 'attendance'
-                """, "LATE_HOLIDAY.when: attendance_between(\"22:00\", \"25:00\") is invalid");
-    }
-
-    @Test
-    void validLiteralsPass() throws Exception {
-        var rules = WageRules.parse("""
-                wages:
-                  - { name: A, period: DAY, expr: 'holiday ? attendance_between("22:00", "06:00") : duration("8h30m")' }
-                """);
-        assertEquals(1, rules.rules().size());
+                """, "A: fails when evaluated");
     }
 
     @Test
@@ -170,18 +131,6 @@ class WageRulesTest {
         assertTrue(problems.get(1).contains("UPPER_SNAKE_CASE"));
         assertTrue(problems.get(2).contains("duplicate"));
         assertTrue(problems.get(3).contains("expr is required"));
-    }
-
-    @Test
-    void rejectsLoopVariableNamedLikeAWage() {
-        assertSingleProblem("""
-                wages:
-                  - { name: ATTENDANCE, period: DAY, expr: 'attendance' }
-                  - { name: DAILY_OT, period: DAY, expr: 'ATTENDANCE' }
-                  - name: LONG_WEEK
-                    period: WEEK
-                    expr: 'DAILY_OT.exists(ATTENDANCE, ATTENDANCE > duration("1h")) ? sum(DAILY_OT) : duration("0s")'
-                """, "LONG_WEEK.expr: loop variable 'ATTENDANCE' has the same name as a rule");
     }
 
     @Test

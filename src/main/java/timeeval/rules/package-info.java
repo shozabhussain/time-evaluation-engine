@@ -1,11 +1,11 @@
 /**
- * Generic rule core. A rule is a named CEL expression with an optional condition, evaluated in a "scope".
- *
- * <p>The domain describes itself through {@link timeeval.rules.RuleEnvironment}: its scopes and, for each one,
- * which variables and functions exist. {@link timeeval.rules.RuleSetCompiler} then checks everything at load time
- * and returns a {@link timeeval.rules.CompiledRuleSet} in dependency order (see {@link timeeval.rules.RuleGraph}).
- * Evaluating the rules over data is left to the domain.
- *
- * <p>Nothing in this package refers to attendance, days or wages.
+ * Wage rules: the rule file, what rules can use, and turning them into checked, ordered rules.
+ * <ul>
+ *   <li>{@link timeeval.rules.WageRules}: reads the rule file.</li>
+ *   <li>{@link timeeval.rules.RuleEnvironment}: the variables and functions of DAY, WEEK and MONTH rules.</li>
+ *   <li>{@link timeeval.rules.RuleSetCompiler}: checks everything at load time and returns a
+ *       {@link timeeval.rules.CompiledRuleSet} in dependency order (see {@link timeeval.rules.RuleGraph}).</li>
+ * </ul>
+ * Running the rules over attendance data is done by {@link timeeval.time.TimeEvaluator}.
  */
 package timeeval.rules;

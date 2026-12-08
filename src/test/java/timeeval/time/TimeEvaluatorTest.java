@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import timeeval.rules.CompiledRuleSet;
+import timeeval.rules.WageRules;
 import timeeval.time.model.Day;
 import timeeval.time.model.Period;
 import timeeval.time.model.TimeRange;
@@ -175,7 +176,7 @@ class TimeEvaluatorTest {
                   - { name: SUNDAY_WORK, period: DAY, when: 'weekday == "SUN"', expr: 'attendance' }
                   - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'attendance' }
                   - { name: CHRISTMAS_WORK, period: DAY, when: 'date.endsWith("-12-25")', expr: 'attendance' }
-                  - { name: SUNDAY_PREMIUM, period: DAY, expr: 'SUNDAY_WORK * 0.5' }
+                  - { name: SUNDAY_EXTRA, period: DAY, expr: 'max(duration("0s"), SUNDAY_WORK - duration("1h"))' }
                   - { name: WEEKLY_SUNDAY_WORK, period: WEEK, expr: 'sum(SUNDAY_WORK)' }
                 exclusive:
                   - [CHRISTMAS_WORK, HOLIDAY_WORK, SUNDAY_WORK]
@@ -187,11 +188,11 @@ class TimeEvaluatorTest {
                 day(LocalDate.of(2027, 12, 26), true, "0", Optional.empty(), "08:00-09:00")));   // holiday Sunday
 
         assertEquals(Duration.ofHours(3), value(results, "SUNDAY_WORK", "2026-12-13"));
-        assertEquals(Duration.ofMinutes(90), value(results, "SUNDAY_PREMIUM", "2026-12-13"));
+        assertEquals(Duration.ofHours(2), value(results, "SUNDAY_EXTRA", "2026-12-13"));
 
         assertEquals(Duration.ofHours(2), value(results, "HOLIDAY_WORK", "2026-12-20"));
         assertEquals(Duration.ZERO, value(results, "SUNDAY_WORK", "2026-12-20"), "holiday outranks Sunday");
-        assertEquals(Duration.ZERO, value(results, "SUNDAY_PREMIUM", "2026-12-20"),
+        assertEquals(Duration.ZERO, value(results, "SUNDAY_EXTRA", "2026-12-20"),
                 "rules referring to SUNDAY_WORK see the value after precedence");
 
         assertEquals(Duration.ofHours(4), value(results, "CHRISTMAS_WORK", "2026-12-25"));
@@ -230,17 +231,24 @@ class TimeEvaluatorTest {
     }
 
     @Test
-    void attendanceBetweenAndScaling() throws Exception {
+    void splittingOneDayBetweenHolidayAndSundayPay() throws Exception {
+        // Holiday pay for the first 8h of a holiday, Sunday pay for the rest of a Sunday. Written as expressions,
+        // not as an exclusive group: a group would pay only one of them and drop the Sunday hours beyond 8h.
         String rules = """
                 wages:
-                  - { name: NIGHT_WORK, period: DAY, expr: 'attendance_between("22:00", "06:00")' }
-                  - { name: NIGHT_PREMIUM, period: DAY, expr: 'NIGHT_WORK * 0.25' }
-                  - { name: DOUBLE, period: DAY, expr: 'NIGHT_WORK * 2' }
+                  - { name: SUNDAY_WORK, period: DAY, when: 'weekday == "SUN"',
+                      expr: 'holiday ? attendance - HOLIDAY_WORK : attendance' }
+                  - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'min(attendance, duration("8h"))' }
                 """;
-        var results = evaluate(rules, List.of(day(MONDAY, false, "8h", WINDOW, "04:00-08:00", "20:00-23:00")));
-        assertEquals(Duration.ofHours(3), value(results, "NIGHT_WORK", "2026-12-07"));
-        assertEquals(Duration.ofMinutes(45), value(results, "NIGHT_PREMIUM", "2026-12-07"));
-        assertEquals(Duration.ofHours(6), value(results, "DOUBLE", "2026-12-07"));
+        var results = evaluate(rules, List.of(
+                day(LocalDate.of(2026, 12, 20), false, "0", Optional.empty(), "10:00-13:00"),    // Sunday
+                day(LocalDate.of(2027, 12, 24), true, "0", Optional.empty(), "08:00-17:00"),     // holiday Fri, 9h
+                day(LocalDate.of(2027, 12, 26), true, "0", Optional.empty(), "08:00-18:00")));   // holiday Sun, 10h
+        assertEquals(Duration.ofHours(3), value(results, "SUNDAY_WORK", "2026-12-20"));
+        assertEquals(Duration.ofHours(8), value(results, "HOLIDAY_WORK", "2027-12-24"), "the 9th hour gets neither");
+        assertEquals(Duration.ZERO, value(results, "SUNDAY_WORK", "2027-12-24"));
+        assertEquals(Duration.ofHours(8), value(results, "HOLIDAY_WORK", "2027-12-26"));
+        assertEquals(Duration.ofHours(2), value(results, "SUNDAY_WORK", "2027-12-26"), "nothing lost or counted twice");
     }
 
     @Test

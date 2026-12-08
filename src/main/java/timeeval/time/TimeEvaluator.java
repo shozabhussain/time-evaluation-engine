@@ -1,7 +1,5 @@
 package timeeval.time;
 
-import dev.cel.runtime.CelFunctionResolver;
-import dev.cel.runtime.CelLateFunctionBindings;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,19 +22,17 @@ import timeeval.time.model.WageResult;
  */
 public final class TimeEvaluator {
 
-    private static final CelFunctionResolver NO_FUNCTIONS = CelLateFunctionBindings.from();
-
     private TimeEvaluator() {
     }
 
     public static List<WageResult> evaluate(CompiledRuleSet rules, List<Day> days) throws RuleEvaluationException {
         List<WageResult> results = new ArrayList<>();
-        // inScope keeps the dependency order computed at load time, so each rule runs after those it uses.
-        List<CompiledRule> dayRules = rules.inScope(Period.DAY.name());
+        // inPeriod keeps the dependency order computed at load time, so each rule runs after those it uses.
+        List<CompiledRule> dayRules = rules.inPeriod(Period.DAY);
 
         // ---- DAY pass: evaluate every DAY rule for every date. ----
         // dayValues keeps each day's results (including hidden wages) for the WEEK/MONTH passes.
-        Map<Day, Map<String, Object>> dayValues = new HashMap<>();
+        Map<Day, Map<String, Duration>> dayValues = new HashMap<>();
         for (Day day : days) {
             // `vars` is what CEL sees as variables: first the built-ins computed from the input ...
             Map<String, Object> vars = new HashMap<>();
@@ -47,11 +43,9 @@ public final class TimeEvaluator {
             vars.put("weekday", day.weekday().name().substring(0, 3));   // MONDAY -> "MON"
             vars.put("date", day.date().toString());
             vars.put("holiday", day.holiday());
-            // attendance_between, bound to this day's intervals.
-            CelFunctionResolver functions = TimeRuleEnvironment.dayFunctions(day);
-            Map<String, Object> values = new HashMap<>();
+            Map<String, Duration> values = new HashMap<>();
             for (CompiledRule rule : dayRules) {
-                Duration value = asDuration(rule, rule.evaluate(vars, functions));
+                Duration value = rule.evaluate(vars);
                 // ... then each result, so the rules after this one can refer to it by name.
                 vars.put(rule.name(), value);
                 values.put(rule.name(), value);
@@ -64,7 +58,7 @@ public final class TimeEvaluator {
 
         // ---- WEEK and MONTH passes: same idea, once per week or month. ----
         for (Period period : List.of(Period.WEEK, Period.MONTH)) {
-            List<CompiledRule> periodRules = rules.inScope(period.name());
+            List<CompiledRule> periodRules = rules.inPeriod(period);
             if (periodRules.isEmpty()) {
                 continue;
             }
@@ -91,8 +85,7 @@ public final class TimeEvaluator {
                     vars.put(dayRule.name(), groupDays.stream().map(d -> dayValues.get(d).get(dayRule.name())).toList());
                 }
                 for (CompiledRule rule : periodRules) {
-                    // No late-bound functions here: attendance_between only exists for DAY rules.
-                    Duration value = asDuration(rule, rule.evaluate(vars, NO_FUNCTIONS));
+                    Duration value = rule.evaluate(vars);
                     vars.put(rule.name(), value);
                     if (rule.definition().output()) {
                         results.add(new WageResult(key, rule.name(), value, partial));
@@ -101,14 +94,5 @@ public final class TimeEvaluator {
             }
         }
         return results;
-    }
-
-    /** Load-time type checking guarantees a duration; this is a safety net with a clear message. */
-    private static Duration asDuration(CompiledRule rule, Object value) throws RuleEvaluationException {
-        if (value instanceof Duration d) {
-            return d;
-        }
-        throw new RuleEvaluationException(rule.name(),
-                new IllegalStateException("expected a duration but got " + value));
     }
 }

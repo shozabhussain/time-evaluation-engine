@@ -5,10 +5,8 @@
 # - Fri 2026-12-25: public holiday on a weekday -> HOLIDAY_WORK only
 # - Sun 2026-12-27: Sunday that is also a public holiday (assumed for the example)
 #                                               -> HOLIDAY_WORK only, no SUNDAY_WORK
-#
-# With rules-extended.yaml (holiday pay for the first 8h, Sunday pay beyond that):
-# - Fri 2027-12-24: 9h on a weekday holiday     -> HOLIDAY_WORK 8h, the extra hour gets neither
-# - Sun 2027-12-26: 10h on a Sunday holiday     -> HOLIDAY_WORK 8h + SUNDAY_WORK 2h
+# - Fri 2027-12-24: weekday holiday             -> HOLIDAY_WORK only
+# - Sun 2027-12-26: Sunday that is also a holiday -> HOLIDAY_WORK only
 
 days:
   - { date: 2026-12-20, weekday: SUN, holiday: false, expected: 0 }
@@ -21,6 +19,6 @@ attendance:
   - { date: 2026-12-20, start: "10:00", end: "13:00" }   # 3h
   - { date: 2026-12-25, start: "08:00", end: "12:00" }   # 4h
   - { date: 2026-12-27, start: "09:00", end: "11:00" }   # 2h
-  - { date: 2026-12-27, start: "22:00", end: "24:00" }   # 2h, also night work
+  - { date: 2026-12-27, start: "22:00", end: "24:00" }   # 2h
   - { date: 2027-12-24, start: "08:00", end: "17:00" }   # 9h
   - { date: 2027-12-26, start: "08:00", end: "18:00" }   # 10h

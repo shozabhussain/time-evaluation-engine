@@ -188,8 +188,7 @@ class ExamplesEndToEndTest {
 
     @Test
     void cliRejectsBadOutputOptions() {
-        assertEquals("2", cli("--csv", "--json")[0], "only one output format");
-        for (String removed : List.of("--long", "--columns", "--show-zeros")) {
+        for (String removed : List.of("--json", "--long", "--columns", "--show-zeros")) {
             assertEquals("2", cli(removed)[0], removed + " no longer exists");
         }
     }
@@ -208,15 +207,5 @@ class ExamplesEndToEndTest {
         int code = Main.run(new String[] {"--rules"}, new PrintStream(new ByteArrayOutputStream()),
                 new PrintStream(new ByteArrayOutputStream()));
         assertEquals(2, code);
-    }
-
-    @Test
-    void jsonOutputIncludesMinutesAndZeros() {
-        var out = new ByteArrayOutputStream();
-        Main.run(new String[] {"--rules", "examples/rules-all.yaml", "--input", "examples/input-scenario5.yaml", "--json"},
-                new PrintStream(out), new PrintStream(new ByteArrayOutputStream()));
-        String json = out.toString();
-        assertTrue(json.contains("\"minutes\" : 240"));
-        assertTrue(json.contains("\"display\" : \"0h\""));
     }
 }

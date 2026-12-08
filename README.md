@@ -27,7 +27,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (114 tests)
+./mvnw test                       # run the test suite (113 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -41,7 +41,6 @@ java -jar target/time-evaluation-engine.jar \
 | `--input <file>` | daily information and attendance, `.yaml`/`.yml` or `.json` |
 | *(none)* | one table per period, one column per wage (see [Output](#output)) |
 | `--csv` | the per-period tables as CSV, values in minutes |
-| `--json` | JSON, one object per wage per period |
 
 Exit codes are `0` for success, `1` for invalid rules or input (every problem is listed), and `2` for wrong usage.
 
@@ -112,7 +111,7 @@ attendance:
 
 ## Output
 
-The engine always produces the same results: one value per wage per period (each day for DAY wages, each Monday–Sunday week for WEEK wages, each calendar month for MONTH wages). The output options only lay them out differently, and zeros are always shown. Wages marked `output: false` never appear.
+The engine always produces the same results: one value per wage per period (each day for DAY wages, each Monday–Sunday week for WEEK wages, each calendar month for MONTH wages). There are two ways to print them, both one table per period, and zeros are always shown. Wages marked `output: false` never appear.
 
 **Table (default)**, for people to read: one table per period, one row per date, week or month, one column per wage. DAY, WEEK and MONTH wages can't share one grid (there is no "WEEKLY_OT on 2026-12-09"), so each period gets its own table. Scenario 5:
 
@@ -153,44 +152,6 @@ week,start,end,partial,WEEKLY_OT,DAILY_OT_TOTAL
 month,start,end,partial,MONTHLY_ATTENDANCE,MONTHLY_DAILY_OT
 2026-12,2026-12-01,2026-12-31,true,5280,360
 ```
-
-**JSON (`--json`)**, for other programs:
-
-```json
-{
-  "wages" : [ {
-    "period" : "DAY",
-    "key" : "2026-12-07",
-    "start" : "2026-12-07",
-    "end" : "2026-12-07",
-    "partial" : false,
-    "wage" : "OUTSIDE_WINDOW",
-    "minutes" : 90,
-    "display" : "1h30m"
-  }, {
-    "period" : "MONTH",
-    "key" : "2026-12",
-    "start" : "2026-12-01",
-    "end" : "2026-12-31",
-    "partial" : true,
-    "wage" : "MONTHLY_ATTENDANCE",
-    "minutes" : 5280,
-    "display" : "88h"
-  } ]
-}
-```
-
-| Field | Meaning |
-|---|---|
-| `period` | `DAY`, `WEEK` or `MONTH` |
-| `key` | the date, ISO week or month, as in the table |
-| `start`, `end` | the first and last date of the period (inclusive) |
-| `partial` | `true` if the input does not cover every day of the period |
-| `wage` | the wage name |
-| `minutes` | the exact value as a whole number of minutes; use this in calculations |
-| `display` | the same value as written in the table |
-
-JSON **always includes zero values**, so a missing row never has to be read as "zero". Only one of `--csv` and `--json` can be given.
 
 ## Writing rules
 
@@ -342,7 +303,7 @@ timeeval
 │   ├── InputLoader, WageRules               validated input; wage rule files
 │   └── model/                               Day, TimeRange, Period, PeriodKey, WageResult
 ├── TimeEvaluationEngine                     library facade
-└── Main, ResultFormatter                    CLI, table and JSON output
+└── Main, ResultFormatter                    CLI, table and CSV output
 ```
 
 **Three layers.**
@@ -389,4 +350,4 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 - **A field schema in configuration**, so that simple domains could declare their input fields in YAML and need no Java at all. Today, a new domain implements `RuleEnvironment` (see `RuleCoreReuseTest`).
 - A REST API or GUI. The library facade makes either a thin layer.
 - Rounding rules (e.g. to 15 minutes), and break deductions as built-in functions.
-- **More output options**, left out to keep the CLI small: choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. `--json` already gives the one-row-per-wage shape for programs.
+- **More output formats**, left out to keep the CLI small: JSON for other programs, choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. Programs can already use the library facade (`TimeEvaluationEngine.evaluate`) and get the results as Java objects.

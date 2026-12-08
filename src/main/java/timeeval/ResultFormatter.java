@@ -1,12 +1,8 @@
 package timeeval;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -16,12 +12,11 @@ import timeeval.time.model.PeriodKey;
 import timeeval.time.model.WageResult;
 
 /**
- * Renders wage results. The engine's results are always the same list of (period, wage, value); these are only
- * different ways of laying them out:
+ * Renders wage results. The engine's results are always the same list of (period, wage, value); both formats
+ * lay them out as one table per period, one row per date/week/month and one column per wage:
  * <ul>
- *   <li>{@link #wide}: one table per period, wages as columns (the default)</li>
- *   <li>{@link #csv}: the wide layout as CSV, values in minutes ({@code --csv})</li>
- *   <li>{@link #json}: one object per wage per period ({@code --json})</li>
+ *   <li>{@link #wide}: aligned text for people (the default)</li>
+ *   <li>{@link #csv}: CSV for spreadsheets, values in minutes ({@code --csv})</li>
  * </ul>
  */
 public final class ResultFormatter {
@@ -139,32 +134,5 @@ public final class ResultFormatter {
             out.append(line).append(System.lineSeparator());
         }
         return out.toString();
-    }
-
-    /** JSON with every result, zeros included, each value as whole minutes and as display text. */
-    public static String json(List<WageResult> results) {
-        List<Map<String, Object>> wages = sorted(results).stream().map(r -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("period", r.period().period().name());
-            m.put("key", r.period().label());
-            m.put("start", r.period().start().toString());
-            m.put("end", r.period().end().toString());
-            m.put("partial", r.partial());
-            m.put("wage", r.wage());
-            m.put("minutes", r.value().toMinutes());
-            m.put("display", DurationFormat.format(r.value()));
-            return m;
-        }).toList();
-        try {
-            return new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT)
-                    .writeValueAsString(Map.of("wages", wages));
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    /** By period kind, then period start; rules keep their evaluation order within a period. */
-    private static List<WageResult> sorted(List<WageResult> results) {
-        return results.stream().sorted((a, b) -> a.period().compareTo(b.period())).toList();
     }
 }

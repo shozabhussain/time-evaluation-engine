@@ -160,7 +160,7 @@ public final class RuleSetCompiler {
                     + "\n    hint: in an exclusive group each rule depends on the rules listed before it,"
                     + " so a higher-priority rule cannot use a lower-priority one"));
         }
-        return new CompiledRuleSet(order.stream().map(compiled::get).toList());
+        return new CompiledRuleSet(order.stream().map(compiled::get).toList(), List.copyOf(byName.keySet()));
     }
 
     /**

@@ -45,6 +45,11 @@ public final class TimeEvaluationEngine {
         return TimeEvaluator.evaluate(rules, days);
     }
 
+    /** The reported wages (not {@code output: false}), in the order the rule file declares them. */
+    public List<String> wageNames() {
+        return rules.outputNames();
+    }
+
     public CompiledRuleSet rules() {
         return rules;
     }

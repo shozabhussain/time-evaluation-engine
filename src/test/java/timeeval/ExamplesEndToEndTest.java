@@ -147,16 +147,71 @@ class ExamplesEndToEndTest {
         assertFalse(e.problems().isEmpty());
     }
 
-    @Test
-    void cliPrintsATableAndReturnsZero() {
+    /** Runs the CLI on the scenario 5 example with extra arguments; returns {exit code, stdout, stderr}. */
+    private static String[] cli(String... extra) {
         var out = new ByteArrayOutputStream();
         var err = new ByteArrayOutputStream();
-        int code = Main.run(new String[] {"--rules", "examples/rules-all.yaml", "--input", "examples/input-scenario5.yaml"},
-                new PrintStream(out), new PrintStream(err));
-        assertEquals(0, code, err.toString());
-        assertTrue(out.toString().contains("2026-W51"));
-        assertTrue(out.toString().lines().anyMatch(l -> l.matches("WEEK\\s+2026-W51\\s+WEEKLY_OT\\s+4h")), out.toString());
-        assertFalse(out.toString().contains("WEEKLY_OT_RAW"), "hidden wages are not printed");
+        var args = new java.util.ArrayList<>(List.of("--rules", "examples/rules-all.yaml",
+                "--input", "examples/input-scenario5.yaml"));
+        args.addAll(List.of(extra));
+        int code = Main.run(args.toArray(String[]::new), new PrintStream(out), new PrintStream(err));
+        return new String[] {String.valueOf(code), out.toString(), err.toString()};
+    }
+
+    @Test
+    void cliPrintsOneWideTablePerPeriodByDefault() {
+        String[] r = cli();
+        assertEquals("0", r[0], r[2]);
+        List<String> lines = r[1].lines().toList();
+        // Wage columns in rule-file order; hidden wages get no column.
+        assertTrue(lines.get(0).matches("DAY\\s+ATTENDANCE\\s+DAILY_OT\\s+OUTSIDE_WINDOW\\s+HOLIDAY_WORK\\s+SUNDAY_WORK"),
+                lines.get(0));
+        assertTrue(lines.contains("2026-12-07         10h        2h           1h30m             -            -"), r[1]);
+        assertTrue(lines.stream().anyMatch(l -> l.matches("2026-12-13(\\s+-)+")), "days with only zeros still shown");
+        assertTrue(lines.stream().anyMatch(l -> l.matches("WEEK\\s+WEEKLY_OT\\s+DAILY_OT_TOTAL")));
+        assertTrue(lines.stream().anyMatch(l -> l.matches("2026-W51\\s+4h\\s+2h")), r[1]);
+        assertTrue(lines.stream().anyMatch(l -> l.matches("2026-12 \\(partial\\)\\s+88h\\s+6h")), r[1]);
+        assertFalse(r[1].contains("WEEKLY_OT_RAW"), "hidden wages are not printed");
+    }
+
+    @Test
+    void cliLongLayout() {
+        String[] r = cli("--long");
+        assertEquals("0", r[0], r[2]);
+        assertTrue(r[1].lines().anyMatch(l -> l.matches("WEEK\\s+2026-W51\\s+WEEKLY_OT\\s+4h")), r[1]);
+    }
+
+    @Test
+    void cliColumnsPicksAndOrdersWages() {
+        String[] r = cli("--columns", "WEEKLY_OT,ATTENDANCE");
+        assertEquals("0", r[0], r[2]);
+        List<String> headers = r[1].lines().filter(l -> l.startsWith("DAY") || l.startsWith("WEEK")
+                || l.startsWith("MONTH")).toList();
+        assertEquals(2, headers.size(), "no MONTH table: none of its wages was chosen");
+        assertTrue(headers.get(0).matches("DAY\\s+ATTENDANCE"));
+        assertTrue(headers.get(1).matches("WEEK\\s+WEEKLY_OT"));
+    }
+
+    @Test
+    void cliCsvHasOneSectionPerPeriodInMinutes() {
+        String[] r = cli("--csv");
+        assertEquals("0", r[0], r[2]);
+        List<String> lines = r[1].lines().toList();
+        assertEquals("date,ATTENDANCE,DAILY_OT,OUTSIDE_WINDOW,HOLIDAY_WORK,SUNDAY_WORK", lines.get(0));
+        assertEquals("2026-12-07,600,120,90,0,0", lines.get(1));
+        assertTrue(lines.contains("week,start,end,partial,WEEKLY_OT,DAILY_OT_TOTAL"));
+        assertTrue(lines.contains("2026-W51,2026-12-14,2026-12-20,false,240,120"));
+        assertTrue(lines.contains("2026-12,2026-12-01,2026-12-31,true,5280,360"));
+    }
+
+    @Test
+    void cliRejectsBadOutputOptions() {
+        String[] unknown = cli("--columns", "ATTENDANCE,NOPE");
+        assertEquals("2", unknown[0]);
+        assertTrue(unknown[2].contains("unknown or hidden wage(s) NOPE"), unknown[2]);
+        assertEquals("2", cli("--columns", "WEEKLY_OT_RAW")[0], "hidden wages cannot be chosen");
+        assertEquals("2", cli("--csv", "--json")[0]);
+        assertEquals("2", cli("--json", "--columns", "ATTENDANCE")[0]);
     }
 
     @Test

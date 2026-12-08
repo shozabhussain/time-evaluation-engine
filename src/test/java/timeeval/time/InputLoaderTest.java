@@ -10,7 +10,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
-import timeeval.rules.StructuredFiles.Format;
 import timeeval.time.model.Day;
 import timeeval.time.model.TimeRange;
 
@@ -25,7 +24,7 @@ class InputLoaderTest {
                 attendance:
                   - { date: 2026-12-07, start: "12:30", end: "16:30" }
                   - { date: 2026-12-07, start: "07:00", end: "12:00" }
-                """, Format.YAML);
+                """);
 
         assertEquals(2, days.size());
         Day monday = days.get(0);
@@ -41,16 +40,6 @@ class InputLoaderTest {
     }
 
     @Test
-    void loadsJson() throws Exception {
-        List<Day> days = InputLoader.parse("""
-                {"days": [{"date": "2026-12-07", "expected": "8h"}],
-                 "attendance": [{"date": "2026-12-07", "start": "08:00", "end": "12:00"}]}
-                """, Format.JSON);
-        assertEquals(1, days.size());
-        assertFalse(days.get(0).holiday());
-    }
-
-    @Test
     void reportsEveryProblemAtOnce() {
         var e = assertThrows(InputValidationException.class, () -> InputLoader.parse("""
                 days:
@@ -62,7 +51,7 @@ class InputLoaderTest {
                   - { date: 2026-12-08, start: "08:00", end: "12:00" }
                   - { date: 2026-12-08, start: "11:00", end: "13:00" }
                   - { date: 2026-12-08, start: "14:00", end: "13:00" }
-                """, Format.YAML));
+                """));
 
         List<String> problems = e.problems();
         assertEquals(7, problems.size(), String.join("\n", problems));
@@ -97,7 +86,7 @@ class InputLoaderTest {
                 attendance:
                   - { date: 2026-12-07, start: "08:00", end: "12:00" }
                   - { date: 2026-12-13, start: "10:00", end: "11:00" }
-                """, Format.YAML);
+                """);
         assertEquals(7, days.size(), "Mon 7th to Sun 13th");
         Day tuesday = on(days, "2026-12-08");
         assertEquals(Duration.ofHours(8), tuesday.expected());
@@ -116,7 +105,7 @@ class InputLoaderTest {
                 attendance:
                   - { date: 2026-12-07, start: "08:00", end: "12:00" }
                   - { date: 2026-12-09, start: "08:00", end: "12:00" }
-                """, Format.YAML);
+                """);
         Day holiday = on(days, "2026-12-08");
         assertTrue(holiday.holiday());
         assertEquals(Duration.ZERO, holiday.expected());
@@ -136,7 +125,7 @@ class InputLoaderTest {
                   - { date: 2026-12-10, window: none }                     # no window that day
                 attendance:
                   - { date: 2026-12-11, start: "08:00", end: "12:00" }
-                """, Format.YAML);
+                """);
         assertEquals(Duration.ofHours(4), on(days, "2026-12-07").expected());
         assertEquals(Optional.of(TimeRange.parse("08:00-17:00")), on(days, "2026-12-07").window());
         assertTrue(on(days, "2026-12-08").holiday());
@@ -154,7 +143,7 @@ class InputLoaderTest {
                 to: 2026-12-31
                 attendance:
                   - { date: 2026-12-07, start: "08:00", end: "12:00" }
-                """, Format.YAML);
+                """);
         assertEquals(31, days.size());
         assertEquals(LocalDate.of(2026, 12, 1), days.get(0).date());
     }
@@ -171,7 +160,7 @@ class InputLoaderTest {
                 to: 2026-12-11
                 attendance:
                   - { date: 2026-12-07, start: "08:00", end: "12:00" }
-                """, Format.YAML));
+                """));
         List<String> problems = e.problems();
         assertEquals(4, problems.size(), String.join("\n", problems));
         assertTrue(problems.get(0).contains("MONDAY is given twice"));
@@ -186,7 +175,7 @@ class InputLoaderTest {
                 from: 2026-12-01
                 days:
                   - { date: 2026-12-07 }
-                """, Format.YAML));
+                """));
         assertTrue(e.problems().get(0).contains("only allowed together with a schedule"));
     }
 
@@ -195,6 +184,6 @@ class InputLoaderTest {
         assertThrows(Exception.class, () -> InputLoader.parse("""
                 days:
                   - { date: 2026-12-07, holidy: true }
-                """, Format.YAML));
+                """));
     }
 }

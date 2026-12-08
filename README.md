@@ -2,7 +2,7 @@
 
 A small Java backend that evaluates attendance data with **configurable rules** and produces **wages**. A wage here is a named duration for a day, week or month, not an amount of money.
 
-Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expression, the Common Expression Language used by Kubernetes, Envoy and Firebase. New wages, thresholds and combinations need **no code changes**.
+Rules live in a YAML file. Each wage is a [CEL](https://cel.dev) expression, the Common Expression Language used by Kubernetes, Envoy and Firebase. New wages, thresholds and combinations need **no code changes**.
 
 ```yaml
 - name: WEEKLY_OT
@@ -27,7 +27,7 @@ Rules live in a YAML (or JSON) file. Each wage is a [CEL](https://cel.dev) expre
 You need **JDK 21 or newer**. Nothing else has to be installed: the Maven wrapper downloads Maven, plus the CEL, Jackson and JUnit dependencies, from Maven Central on first use.
 
 ```bash
-./mvnw test                       # run the test suite (113 tests)
+./mvnw test                       # run the test suite (111 tests)
 ./mvnw package                    # build target/time-evaluation-engine.jar (includes all dependencies)
 
 java -jar target/time-evaluation-engine.jar \
@@ -37,8 +37,8 @@ java -jar target/time-evaluation-engine.jar \
 
 | Option | Meaning |
 |---|---|
-| `--rules <file>` | wage rules, `.yaml`/`.yml` or `.json` |
-| `--input <file>` | daily information and attendance, `.yaml`/`.yml` or `.json` |
+| `--rules <file>` | wage rules, `.yaml`/`.yml` |
+| `--input <file>` | daily information and attendance, `.yaml`/`.yml` |
 | *(none)* | one table per period, one column per wage (see [Output](#output)) |
 | `--csv` | the per-period tables as CSV, values in minutes |
 
@@ -166,7 +166,6 @@ wages:
 
 `when` and `expr` are CEL expressions. Everything else is plain YAML. Tips:
 - In YAML, wrap CEL in single quotes so its `"..."` strings need no escaping.
-- In JSON, use CEL's single-quoted strings: `"expr": "duration('8h')"`.
 - Use `>-` for expressions that span several lines.
 
 ### Precedence between overlapping wages
@@ -284,7 +283,7 @@ All five are covered by [`examples/rules-all.yaml`](examples/rules-all.yaml) and
 |---|---|
 | `input-basic.yaml` | gaps, time before and after the window, a part-time day, early and late shifts |
 | `input-sunday-holiday.yaml` | an ordinary Sunday, weekday holidays, Sunday holidays (short and over 8h) |
-| `input-scenario5.yaml` / `.json` | examples A and B as two consecutive weeks |
+| `input-scenario5.yaml` | examples A and B as two consecutive weeks |
 | `input-scenario5-template.yaml` | the same, with a weekly template instead of listing every day |
 
 ## Design
@@ -295,7 +294,7 @@ timeeval
 │   ├── RuleDefinition, RuleEnvironment      what a domain supplies (variables, functions, types per scope)
 │   ├── RuleSetCompiler                      CEL compile + type check, dependencies, literal checks, dry run, all problems at once
 │   ├── RuleGraph                            dependency ordering (Kahn) and cycle reporting
-│   └── CompiledRule(Set), StructuredFiles   executable rules; YAML/JSON reading
+│   └── CompiledRule(Set), YamlFiles         executable rules; YAML reading
 ├── time/       the time-evaluation domain
 │   ├── TimeRuleEnvironment                  DAY/WEEK/MONTH vocabulary, sum/max/min/*, attendance_between
 │   ├── TimeEvaluator                        the DAY → WEEK → MONTH passes
@@ -350,4 +349,4 @@ No library covers the time domain itself (intervals, Monday–Sunday weeks, reco
 - **A field schema in configuration**, so that simple domains could declare their input fields in YAML and need no Java at all. Today, a new domain implements `RuleEnvironment` (see `RuleCoreReuseTest`).
 - A REST API or GUI. The library facade makes either a thin layer.
 - Rounding rules (e.g. to 15 minutes), and break deductions as built-in functions.
-- **More output formats**, left out to keep the CLI small: JSON for other programs, choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. Programs can already use the library facade (`TimeEvaluationEngine.evaluate`) and get the results as Java objects.
+- **JSON files and more output formats**, left out to keep the CLI small: JSON rules and input (Jackson reads JSON as readily as YAML, so this is a small change), JSON output for other programs, choosing which wages to show (`--columns`), or a narrow one-row-per-wage text layout. Programs can already use the library facade (`TimeEvaluationEngine.evaluate`) and get the results as Java objects.

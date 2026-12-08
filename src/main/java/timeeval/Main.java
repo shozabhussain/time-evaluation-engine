@@ -19,7 +19,7 @@ import timeeval.time.InputValidationException;
 public final class Main {
 
     static final String USAGE = """
-            usage: time-evaluation-engine --rules <rules.yaml|json> --input <input.yaml|json>
+            usage: time-evaluation-engine --rules <rules.yaml> --input <input.yaml>
                                           [--csv]
               --rules       wage rule configuration
               --input       daily information and attendance intervals

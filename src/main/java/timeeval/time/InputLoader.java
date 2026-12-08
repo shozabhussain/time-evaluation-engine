@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import timeeval.rules.StructuredFiles;
+import timeeval.rules.YamlFiles;
 import timeeval.time.model.Day;
 import timeeval.time.model.TimeRange;
 
@@ -89,11 +89,11 @@ public final class InputLoader {
     }
 
     public static List<Day> load(Path path) throws IOException {
-        return validate(StructuredFiles.read(path, InputFile.class));
+        return validate(YamlFiles.read(path, InputFile.class));
     }
 
-    public static List<Day> parse(String content, StructuredFiles.Format format) throws IOException {
-        return validate(StructuredFiles.read(content, format, InputFile.class));
+    public static List<Day> parse(String content) throws IOException {
+        return validate(YamlFiles.read(content, InputFile.class));
     }
 
     /**

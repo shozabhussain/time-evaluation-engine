@@ -52,13 +52,6 @@ class ExamplesEndToEndTest {
     }
 
     @Test
-    void yamlAndJsonGiveIdenticalResults() throws Exception {
-        var fromYaml = run("rules-all.yaml", "input-scenario5.yaml");
-        var fromJson = run("rules-all.json", "input-scenario5.json");
-        assertEquals(fromYaml, fromJson);
-    }
-
-    @Test
     void weeklyTemplateGivesTheSameResultsAsListingEveryDay() throws Exception {
         var listed = run("rules-all.yaml", "input-scenario5.yaml");
         var fromTemplate = run("rules-all.yaml", "input-scenario5-template.yaml");
@@ -184,6 +177,15 @@ class ExamplesEndToEndTest {
         assertTrue(lines.contains("week,start,end,partial,WEEKLY_OT,DAILY_OT_TOTAL"));
         assertTrue(lines.contains("2026-W51,2026-12-14,2026-12-20,false,240,120"));
         assertTrue(lines.contains("2026-12,2026-12-01,2026-12-31,true,5280,360"));
+    }
+
+    @Test
+    void onlyYamlFilesAreAccepted() {
+        var err = new ByteArrayOutputStream();
+        int code = Main.run(new String[] {"--rules", "examples/rules-all.json", "--input", "examples/input-basic.yaml"},
+                new PrintStream(new ByteArrayOutputStream()), new PrintStream(err));
+        assertEquals(1, code);
+        assertTrue(err.toString().contains("unsupported file type (use .yaml or .yml)"), err.toString());
     }
 
     @Test

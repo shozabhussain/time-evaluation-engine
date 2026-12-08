@@ -27,7 +27,7 @@ public final class TimeEvaluationEngine {
         this.rules = rules;
     }
 
-    /** Loads and checks a YAML or JSON rule file. Throws {@link timeeval.rules.RuleConfigException} if invalid. */
+    /** Loads and checks a YAML rule file. Throws {@link timeeval.rules.RuleConfigException} if invalid. */
     public static TimeEvaluationEngine load(Path rulesFile) throws IOException {
         return new TimeEvaluationEngine(WageRules.load(rulesFile));
     }
@@ -36,7 +36,7 @@ public final class TimeEvaluationEngine {
         return new TimeEvaluationEngine(rules);
     }
 
-    /** Loads, validates and evaluates a YAML or JSON input file. */
+    /** Loads, validates and evaluates a YAML input file. */
     public List<WageResult> evaluate(Path inputFile) throws IOException, RuleEvaluationException {
         return evaluate(InputLoader.load(inputFile));
     }

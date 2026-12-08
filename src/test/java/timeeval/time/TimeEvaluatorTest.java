@@ -11,7 +11,6 @@ import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import timeeval.rules.CompiledRuleSet;
-import timeeval.rules.StructuredFiles.Format;
 import timeeval.time.model.Day;
 import timeeval.time.model.Period;
 import timeeval.time.model.TimeRange;
@@ -67,7 +66,7 @@ class TimeEvaluatorTest {
     }
 
     private static List<WageResult> evaluate(String rules, List<Day> days) throws Exception {
-        CompiledRuleSet compiled = WageRules.parse(rules, Format.YAML);
+        CompiledRuleSet compiled = WageRules.parse(rules);
         return TimeEvaluator.evaluate(compiled, days);
     }
 

@@ -9,7 +9,7 @@ import timeeval.rules.CompiledRuleSet;
 import timeeval.rules.RuleConfigException;
 import timeeval.rules.RuleDefinition;
 import timeeval.rules.RuleSetCompiler;
-import timeeval.rules.StructuredFiles;
+import timeeval.rules.YamlFiles;
 import timeeval.time.model.Period;
 
 /**
@@ -41,11 +41,11 @@ public final class WageRules {
     }
 
     public static CompiledRuleSet load(Path path) throws IOException {
-        return compile(StructuredFiles.read(path, RulesFile.class));
+        return compile(YamlFiles.read(path, RulesFile.class));
     }
 
-    public static CompiledRuleSet parse(String content, StructuredFiles.Format format) throws IOException {
-        return compile(StructuredFiles.read(content, format, RulesFile.class));
+    public static CompiledRuleSet parse(String content) throws IOException {
+        return compile(YamlFiles.read(content, RulesFile.class));
     }
 
     /**

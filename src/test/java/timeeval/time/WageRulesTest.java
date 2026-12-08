@@ -8,13 +8,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import timeeval.rules.CompiledRule;
 import timeeval.rules.RuleConfigException;
-import timeeval.rules.StructuredFiles.Format;
 
 /** Load-time checks of wage rule files. */
 class WageRulesTest {
 
     private static List<String> problems(String yaml) {
-        var e = assertThrows(RuleConfigException.class, () -> WageRules.parse(yaml, Format.YAML));
+        var e = assertThrows(RuleConfigException.class, () -> WageRules.parse(yaml));
         return e.problems();
     }
 
@@ -32,7 +31,7 @@ class WageRulesTest {
                   - { name: DAILY_OT, period: DAY, expr: 'max(duration("0s"), ATTENDANCE - duration("8h"))' }
                   - { name: WEEKLY_OT_RAW, period: WEEK, expr: 'sum(ATTENDANCE) - duration("40h")', output: false }
                   - { name: ATTENDANCE, period: day, expr: 'attendance' }
-                """, Format.YAML);
+                """);
         assertEquals(4, rules.rules().size());
         List<String> order = rules.rules().stream().map(CompiledRule::name).toList();
         assertTrue(order.indexOf("ATTENDANCE") < order.indexOf("DAILY_OT"));
@@ -40,15 +39,6 @@ class WageRulesTest {
         assertTrue(order.indexOf("DAILY_OT") < order.indexOf("WEEKLY_OT"));
         assertEquals(java.util.Set.of("WEEKLY_OT_RAW", "DAILY_OT"),
                 rules.rules().get(order.indexOf("WEEKLY_OT")).dependencies());
-    }
-
-    @Test
-    void loadsJson() throws Exception {
-        var rules = WageRules.parse("""
-                {"wages": [{"name": "SUNDAY_WORK", "period": "DAY",
-                            "when": "weekday == 'SUN' && !holiday", "expr": "attendance"}]}
-                """, Format.JSON);
-        assertEquals(1, rules.rules().size());
     }
 
     @Test
@@ -161,7 +151,7 @@ class WageRulesTest {
         var rules = WageRules.parse("""
                 wages:
                   - { name: A, period: DAY, expr: 'holiday ? attendance_between("22:00", "06:00") : duration("8h30m")' }
-                """, Format.YAML);
+                """);
         assertEquals(1, rules.rules().size());
     }
 
@@ -202,7 +192,7 @@ class WageRulesTest {
                   - name: LONG_WEEK
                     period: WEEK
                     expr: 'DAILY_OT.exists(d, d > duration("1h")) ? sum(DAILY_OT) : duration("0s")'
-                """, Format.YAML);
+                """);
         assertEquals(java.util.Set.of("DAILY_OT"), rules.rules().get(1).dependencies());
     }
 
@@ -214,7 +204,7 @@ class WageRulesTest {
                   - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'attendance' }
                 exclusive:
                   - [HOLIDAY_WORK, SUNDAY_WORK]
-                """, Format.YAML);
+                """);
         assertEquals(List.of("HOLIDAY_WORK", "SUNDAY_WORK"), rules.rules().stream().map(CompiledRule::name).toList());
         assertEquals(List.of("HOLIDAY_WORK"), rules.rules().get(1).outrankedBy());
     }

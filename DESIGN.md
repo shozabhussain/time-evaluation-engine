@@ -39,6 +39,7 @@ All five are in [`examples/rules-all.yaml`](examples/rules-all.yaml) and tested 
 - One employee. Intervals are valid, don't overlap, and stay within one day. Minute precision.
 - Weeks run Monday–Sunday and are labelled by ISO week (`2026-W53` can contain January days). Months are calendar months.
 - A day without a window has all its attendance outside the window.
+- Wages are independent measures and may overlap: hours on a holiday weekday, where 0h is expected, count as both `HOLIDAY_WORK` and `DAILY_OT`. Only an exclusive group stops two wages from being paid for the same time. A rule author who wants otherwise adds `&& !holiday` to `DAILY_OT`.
 - Wages may be negative if a rule allows it (e.g. a monthly balance). Rules clamp with `max(duration("0s"), …)` where needed.
 
 ## Trade-offs

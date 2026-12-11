@@ -164,10 +164,10 @@ class WageRulesTest {
     void rejectsInvalidExclusiveGroups() {
         List<String> problems = problems("""
                 wages:
-                  - { name: A, period: DAY, expr: 'attendance' }
-                  - { name: B, period: DAY, expr: 'attendance' }
-                  - { name: C, period: DAY, expr: 'attendance' }
-                  - { name: W, period: WEEK, expr: 'sum(A)' }
+                  - { name: A, period: DAY, when: 'holiday', expr: 'attendance' }
+                  - { name: B, period: DAY, when: 'holiday', expr: 'attendance' }
+                  - { name: C, period: DAY, when: 'holiday', expr: 'attendance' }
+                  - { name: W, period: WEEK, when: 'true', expr: 'sum(A)' }
                 exclusive:
                   - [A]
                   - [B, MISSING]
@@ -189,10 +189,22 @@ class WageRulesTest {
         assertSingleProblem("""
                 wages:
                   - { name: SUNDAY_WORK, period: DAY, expr: 'attendance' }
-                  - { name: HOLIDAY_WORK, period: DAY, expr: 'SUNDAY_WORK' }
+                  - { name: HOLIDAY_WORK, period: DAY, when: 'holiday', expr: 'SUNDAY_WORK' }
                 exclusive:
                   - [HOLIDAY_WORK, SUNDAY_WORK]
                 """, "a higher-priority rule cannot use a lower-priority one");
+    }
+
+    @Test
+    void exclusiveGroupMembersOtherThanTheLastNeedAWhen() {
+        // Without `when`, HOLIDAY_WORK would apply every day and SUNDAY_WORK would never be paid.
+        assertSingleProblem("""
+                wages:
+                  - { name: SUNDAY_WORK, period: DAY, expr: 'attendance' }
+                  - { name: HOLIDAY_WORK, period: DAY, expr: 'attendance' }
+                exclusive:
+                  - [HOLIDAY_WORK, SUNDAY_WORK]
+                """, "HOLIDAY_WORK has no `when`, so it would always outrank the rules after it");
     }
 
     @Test

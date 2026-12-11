@@ -21,7 +21,7 @@ import timeeval.time.model.Period;
  *     when: 'weekday != "SAT" &amp;&amp; weekday != "SUN"'   # optional CEL condition
  *     expr: 'max(duration("0s"), ATTENDANCE - duration("8h"))'
  *     output: true                     # optional, default true
- * exclusive:                           # optional: in each group only the first non-zero wage counts
+ * exclusive:                           # optional: in each group only the first wage whose `when` holds counts
  *   - [HOLIDAY_WORK, SUNDAY_WORK]
  * </pre>
  */
@@ -29,7 +29,7 @@ public final class WageRules {
 
     /**
      * @param exclusive optional groups of wages in priority order; per day (or week, or month) only the first
-     *                  non-zero wage of a group keeps its value, e.g. {@code [[HOLIDAY_WORK, SUNDAY_WORK]]}
+     *                  wage of a group whose {@code when} holds is paid, e.g. {@code [[HOLIDAY_WORK, SUNDAY_WORK]]}
      */
     public record RulesFile(List<WageEntry> wages, List<List<String>> exclusive) {
     }

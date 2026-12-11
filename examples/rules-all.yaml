@@ -60,7 +60,8 @@ wages:
     period: MONTH
     expr: 'sum(DAILY_OT)'
 
-# Precedence between overlapping wages: per day, only the first non-zero wage of each group
-# counts, and the others become 0. Here a holiday outranks a Sunday (scenario 4).
+# Precedence between overlapping wages: per day, only the first wage of each group whose
+# `when` holds is paid, and the others become 0. Here a holiday outranks a Sunday (scenario 4):
+# on a holiday Sunday SUNDAY_WORK is 0, whatever HOLIDAY_WORK comes to.
 exclusive:
   - [HOLIDAY_WORK, SUNDAY_WORK]

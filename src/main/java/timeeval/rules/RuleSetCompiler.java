@@ -25,7 +25,8 @@ import java.util.regex.Pattern;
  * checked here, and all problems are collected and reported together (not just the first one):
  * <ol>
  *   <li>basic shape: names, duplicates, scopes, missing expressions</li>
- *   <li>exclusive groups: members exist, share a scope, appear only once</li>
+ *   <li>exclusive groups: members exist, share a scope, appear only once, and all but the last have a
+ *       {@code when}</li>
  *   <li>per rule, per expression ({@code when} and {@code expr}): CEL syntax and types, and the dependencies on
  *       other rules</li>
  *   <li>a dry run of each rule against sample values</li>
@@ -65,10 +66,10 @@ public final class RuleSetCompiler {
     }
 
     /**
-     * @param exclusiveGroups lists of rule names in priority order. In each group, at most one rule is non-zero for
-     *                        any evaluation: the first rule in the list with a non-zero value keeps it, and every
-     *                        rule after it yields its zero value. Each lower-priority rule therefore depends on the
-     *                        higher-priority ones.
+     * @param exclusiveGroups lists of rule names in priority order. In each group, at most one rule applies in any
+     *                        evaluation: the first rule in the list whose {@code when} holds is evaluated, and every
+     *                        rule after it yields its zero value. Every rule but the last must have a {@code when}.
+     *                        Each lower-priority rule depends on the higher-priority ones.
      * @throws RuleConfigException listing every problem found
      */
     public static CompiledRuleSet compile(List<RuleDefinition> definitions, List<List<String>> exclusiveGroups,
@@ -107,7 +108,7 @@ public final class RuleSetCompiler {
         Map<String, CompiledRule> compiled = new HashMap<>();
         LinkedHashMap<String, Set<String>> dependencies = new LinkedHashMap<>();
         for (RuleDefinition def : byName.values()) {
-            // A rule depends on the rules that outrank it (it must know whether they are non-zero) ...
+            // A rule depends on the rules that outrank it (it checks their `when`) ...
             List<String> higher = outrankedBy.getOrDefault(def.name(), List.of());
             Set<String> deps = new HashSet<>(higher);
             // ... and on every rule its `when` and `expr` mention; compileOne adds those to `deps`.
@@ -128,7 +129,7 @@ public final class RuleSetCompiler {
                         + def.name() + " → " + def.name());
                 continue;
             }
-            CompiledRule rule = new CompiledRule(def, when, expr.get(), Set.copyOf(deps), higher,
+            CompiledRule rule = new CompiledRule(def, when, expr.get(), Set.copyOf(deps), higher, List.of(),
                     env.zeroValue(def.scope()));
             // Step 4: run it once against sample values (see dryRun).
             dryRun(rule, env, problems);
@@ -138,6 +139,13 @@ public final class RuleSetCompiler {
 
         if (!problems.isEmpty()) {
             throw new RuleConfigException(problems);
+        }
+
+        // Each rule in a group gets the `when` conditions of the rules that outrank it. All rules are compiled by
+        // now, whatever order the file and the group list them in.
+        for (Map.Entry<String, List<String>> e : outrankedBy.entrySet()) {
+            List<Program> conditions = e.getValue().stream().map(h -> compiled.get(h).when().orElseThrow()).toList();
+            compiled.put(e.getKey(), compiled.get(e.getKey()).outrankedWhen(conditions));
         }
 
         // Step 5: order the rules so each comes after the rules it depends on. Fails if there is a cycle.
@@ -183,6 +191,11 @@ public final class RuleSetCompiler {
                 } else if (!scope.equals(def.scope())) {
                     problems.add(label + ": all rules must have the same period, but " + group.get(0) + " is "
                             + scope + " and " + name + " is " + def.scope());
+                }
+                if (def != null && !name.equals(group.get(group.size() - 1))
+                        && (def.when() == null || def.when().isBlank())) {
+                    problems.add(label + ": " + name + " has no `when`, so it would always outrank the rules after"
+                            + " it; only the last rule of a group may leave out `when`");
                 }
                 if (!seen.add(name)) {
                     problems.add(label + ": " + name + " is listed twice");

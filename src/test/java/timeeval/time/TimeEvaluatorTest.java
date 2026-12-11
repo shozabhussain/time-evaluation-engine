@@ -202,6 +202,27 @@ class TimeEvaluatorTest {
     }
 
     @Test
+    void scenario4_precedenceFollowsTheConditionNotTheValue() throws Exception {
+        // On a holiday Sunday only the holiday wage applies, even when it comes to zero.
+        String rules = """
+                wages:
+                  - { name: HOLIDAY_WORK, period: DAY, when: 'holiday',
+                      expr: 'max(duration("0s"), attendance - duration("2h"))' }
+                  - { name: SUNDAY_WORK, period: DAY, when: 'weekday == "SUN"', expr: 'attendance' }
+                exclusive:
+                  - [HOLIDAY_WORK, SUNDAY_WORK]
+                """;
+        var results = evaluate(rules, List.of(
+                day(LocalDate.of(2026, 12, 13), false, "0", Optional.empty(), "10:00-11:00"),    // Sunday
+                day(LocalDate.of(2026, 12, 20), true, "0", Optional.empty(), "10:00-11:00")));   // Sunday + holiday
+
+        assertEquals(Duration.ofHours(1), value(results, "SUNDAY_WORK", "2026-12-13"), "ordinary Sunday is paid");
+        assertEquals(Duration.ZERO, value(results, "HOLIDAY_WORK", "2026-12-20"));
+        assertEquals(Duration.ZERO, value(results, "SUNDAY_WORK", "2026-12-20"),
+                "the holiday rule applies, so the Sunday rule does not, although the holiday wage is 0");
+    }
+
+    @Test
     void hiddenWagesAreNotReported() throws Exception {
         var results = evaluate(week(MONDAY, 9, 9, 8, 8, 8, 4, 0));
         assertTrue(results.stream().noneMatch(r -> r.wage().equals("WEEKLY_OT_RAW")));

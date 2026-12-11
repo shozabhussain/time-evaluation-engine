@@ -9,11 +9,14 @@ wages:
     period: DAY
     expr: 'attendance'
 
-  # Scenario 2 / 5: daily overtime above 8 hours, Monday to Friday only, never negative.
+  # Scenario 2 / 5: daily overtime above the day's expected working duration, Monday to
+  # Friday only, never negative. In the scenario 5 input every weekday expects 8h, so this is
+  # "above eight hours on Monday-Friday" as the assignment's example asks. For a fixed
+  # threshold regardless of the input, write `ATTENDANCE - duration("8h")` instead.
   - name: DAILY_OT
     period: DAY
     when: 'weekday in ["MON", "TUE", "WED", "THU", "FRI"]'
-    expr: 'max(duration("0s"), ATTENDANCE - duration("8h"))'
+    expr: 'max(duration("0s"), ATTENDANCE - expected)'
 
   # Scenario 3: attendance outside the expected working window
   # (all attendance, on days without a window).

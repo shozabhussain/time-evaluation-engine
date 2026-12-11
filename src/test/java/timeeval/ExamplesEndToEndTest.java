@@ -79,6 +79,9 @@ class ExamplesEndToEndTest {
         assertEquals("1h", value(results, "OUTSIDE_WINDOW", "2027-01-06"));
         assertEquals("4h", value(results, "OUTSIDE_WINDOW", "2027-01-07"));
         assertEquals("7h", value(results, "OUTSIDE_WINDOW", "2027-01-08"));
+        // Scenario 2: daily overtime is measured against each day's expected duration
+        assertEquals("2h45m", value(results, "DAILY_OT", "2027-01-04"));
+        assertEquals("1h", value(results, "DAILY_OT", "2027-01-06"), "part-time day: 7h against 6h expected");
     }
 
     @Test

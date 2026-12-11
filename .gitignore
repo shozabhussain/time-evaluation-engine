@@ -34,3 +34,11 @@ target/
 ### IntelliJ (per-user) ###
 .idea/workspace.xml
 .claude/settings.local.json
+
+### Local only (not published) ###
+.idea/
+*.iml
+.agents/
+.claude/
+skills-lock.json
+Coding_Assignment_Time_Evaluation.docx.md
